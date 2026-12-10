@@ -196,6 +196,7 @@ if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-browser
   echo "Using LOAD_TEST_PRN_USER_ITERATIONS: ${LOAD_TEST_PRN_USER_ITERATIONS:-1}"
   echo "Using LOAD_TEST_USER_START_JITTER_MS: ${LOAD_TEST_USER_START_JITTER_MS:-0}"
   echo "Using LOAD_TEST_PRN_STEP_P95_MS: ${LOAD_TEST_PRN_STEP_P95_MS:-3000}"
+  echo "Using LOAD_TEST_PRN_DOWNLOAD_P95_MS: ${LOAD_TEST_PRN_DOWNLOAD_P95_MS:-10000}"
   node tests/prn-obligations-load-test.js
   load_test_exit=$?
 fi

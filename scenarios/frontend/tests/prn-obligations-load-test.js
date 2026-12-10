@@ -3,7 +3,8 @@
 // compliance scheme users) each sign in once with their own session, then run
 // every journey LOAD_TEST_PRN_USER_ITERATIONS times, concurrently with the others.
 // Each step is timed as in csoc-load-test.js; the run fails on any failed step
-// or a step whose P95 exceeds LOAD_TEST_PRN_STEP_P95_MS.
+// or a step whose P95 exceeds its limit: LOAD_TEST_PRN_STEP_P95_MS for a page,
+// LOAD_TEST_PRN_DOWNLOAD_P95_MS for a file download (lib/step-thresholds.js).
 //
 // Off LOCAL, each user works on its own organisation: the load-test stub
 // allocates one per user, the user sends that allocation's
@@ -25,6 +26,7 @@ import { signInAt } from '../lib/auth.js'
 import { journeys, journeyContext, signInTarget } from '../lib/prn-obligations-steps.js'
 import { runJourney } from '../lib/prn-journey-runner.js'
 import { PrnPool } from '../lib/prn-pool.js'
+import { downloadStepNames, stepP95Thresholds, thresholdFor } from '../lib/step-thresholds.js'
 import { localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
 import {
   initialiseLoadTestSession,
@@ -51,15 +53,6 @@ function requireEnvironmentValue(name) {
   const value = process.env[name]
   if (!value) {
     throw new Error(`${name} must be set in the environment`)
-  }
-  return value
-}
-
-function stepP95Threshold() {
-  const raw = process.env.LOAD_TEST_PRN_STEP_P95_MS ?? '3000'
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new Error(`LOAD_TEST_PRN_STEP_P95_MS must be a positive number, got '${raw}'`)
   }
   return value
 }
@@ -283,9 +276,11 @@ function escapeHtml(value) {
 
 async function writeReport(summary, meta) {
   const cell = (value) => `<td>${value == null ? '—' : escapeHtml(value)}</td>`
+  const downloads = downloadStepNames(journeys)
   const rows = summary
     .map((entry) => {
-      const status = entry.failed > 0 ? 'FAIL' : entry.skipped > 0 && entry.count === 0 ? 'SKIPPED' : entry.p95 > meta.p95Threshold ? 'FAIL (P95)' : 'PASS'
+      const limit = thresholdFor(entry.step, meta.p95Thresholds, downloads)
+      const status = entry.failed > 0 ? 'FAIL' : entry.skipped > 0 && entry.count === 0 ? 'SKIPPED' : entry.p95 > limit ? 'FAIL (P95)' : 'PASS'
       return `<tr>${cell(entry.accountType)}${cell(entry.journey)}${cell(entry.step)}${cell(entry.count)}${cell(entry.failed)}${cell(entry.skipped ? `${entry.skipped}: ${entry.skipReason}` : 0)}${cell(entry.p50)}${cell(entry.p95)}${cell(entry.p99)}${cell(entry.max)}${cell(status)}</tr>`
     })
     .join('\n')
@@ -293,7 +288,7 @@ async function writeReport(summary, meta) {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PRN and obligations load test</title>
 <style>body{font-family:system-ui,sans-serif;margin:0;padding:24px}table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}th{background:#f3f3f3}</style></head>
 <body><h1>Accept &amp; Reject PRNs and Manage Obligations: browser load test</h1>
-<p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.users} users (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} organisation(s) · ${meta.iterations} iteration(s) each · step P95 threshold ${meta.p95Threshold} ms</p>
+<p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.users} users (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} organisation(s) · ${meta.iterations} iteration(s) each · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
 <table><thead><tr><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>Result</th></tr></thead>
 <tbody>${rows}</tbody></table></body></html>`
 
@@ -308,7 +303,7 @@ async function main() {
   const mix = loadTestUserMix({ countVariable: 'LOAD_TEST_PRN_USER_COUNT' })
   const iterationCount = loadTestUserIterations({ variable: 'LOAD_TEST_PRN_USER_ITERATIONS' })
   const jitter = loadTestUserStartJitterMilliseconds()
-  const p95Threshold = stepP95Threshold()
+  const p95Thresholds = stepP95Thresholds()
   const accounts = accountsForMix(mix)
   // LOCAL has no load-test allocations: its PRNs live in the real PRN database.
   const perOrganisation = process.env.ENVIRONMENT !== 'local'
@@ -362,7 +357,7 @@ async function main() {
     complianceSchemeUsers: mix.complianceSchemeUserCount,
     iterations: iterationCount,
     organisations: organisationCount,
-    p95Threshold
+    p95Thresholds
   }
 
   await fs.writeFile(path.join(RESULTS_DIR, 'load-test-results.json'), JSON.stringify({ meta, summary, rows }, null, 2))
@@ -376,9 +371,11 @@ async function main() {
   }
 
   const failedSteps = summary.filter((entry) => entry.failed > 0)
-  const slowSteps = summary.filter((entry) => entry.p95 != null && entry.p95 > p95Threshold)
+  const downloads = downloadStepNames(journeys)
+  const limitFor = (entry) => thresholdFor(entry.step, p95Thresholds, downloads)
+  const slowSteps = summary.filter((entry) => entry.p95 != null && entry.p95 > limitFor(entry))
   for (const entry of failedSteps) console.error(`FAILED: ${entry.accountType} ${entry.step} failed ${entry.failed} time(s)`)
-  for (const entry of slowSteps) console.error(`P95 BREACH: ${entry.accountType} ${entry.step} P95 ${entry.p95} ms > ${p95Threshold} ms`)
+  for (const entry of slowSteps) console.error(`P95 BREACH: ${entry.accountType} ${entry.step} P95 ${entry.p95} ms > ${limitFor(entry)} ms`)
   if (failedSteps.length > 0 || slowSteps.length > 0) {
     process.exitCode = 1
   }
