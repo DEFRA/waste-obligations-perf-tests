@@ -256,8 +256,9 @@ users than these accounts have notes. The run needs iterations × 4 notes
 awaiting acceptance per organisation (users × iterations × 4 per account on
 LOCAL) and stops before signing in when an organisation has fewer. `LOAD_TEST_CSO_PERCENTAGE` and
 `LOAD_TEST_USER_START_JITTER_MS` work as for CSoC. The run fails on any failed
-step, or when a step's P95 exceeds
-`LOAD_TEST_PRN_STEP_P95_MS` (default 3000; the agreed targets replace it).
+step, or when a step's P95 exceeds its limit: `LOAD_TEST_PRN_STEP_P95_MS` for a
+page (default 3000) and `LOAD_TEST_PRN_DOWNLOAD_P95_MS` for a file
+download, today the PRN and PERN CSV (default 10000, the team's download NFR).
 
 Results: `results/prn-obligations-lighthouse/` (per-step `report.html`, an
 `index.html` of scores and `results.json`) and `results/prn-obligations-load/`
