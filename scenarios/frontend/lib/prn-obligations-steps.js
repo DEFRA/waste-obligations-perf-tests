@@ -170,7 +170,7 @@ const acceptJourney = {
     {
       name: 'prn-awaiting-acceptance',
       enter: (page, ctx) => page.goto(frontendUrl(ctx.paths.prn(ctx.prn.id, ctx.year))),
-      ready: (page) => heading(page, /^Packaging recycling note$/i)
+      ready: (page) => heading(page, /^Packaging waste (export )?recycling note$/i)
     },
     {
       name: 'prn-confirm-accept',
@@ -192,7 +192,7 @@ const rejectJourney = {
   setup: async (page, ctx) => {
     ctx.prn = ctx.pool.claim()
     await page.goto(frontendUrl(ctx.paths.prn(ctx.prn.id, ctx.year)))
-    await heading(page, /^Packaging recycling note$/i).waitFor({ timeout: 30_000 })
+    await heading(page, /^Packaging waste (export )?recycling note$/i).waitFor({ timeout: 30_000 })
   },
   steps: [
     {
@@ -269,7 +269,7 @@ const chooseYearJourney = {
       ready: (page) =>
         heading(page, /^Which year.s recycling obligations do you want to accept this/i)
           .or(heading(page, /^Are you sure you want to accept this/i))
-          .or(heading(page, /^Packaging recycling note$/i))
+          .or(heading(page, /^Packaging waste (export )?recycling note$/i))
           .or(heading(page, /^Manage your \d{4} recycling obligations/i)),
       offered: async (page, ctx) => {
         if (!ctx.prn) {
