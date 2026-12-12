@@ -17,7 +17,7 @@
 
 import { chromium } from '@playwright/test'
 import { browserPlan, plannedStarts, runPlan, writePlan, thinkTime } from '../../../lib/arrival-plan.mjs'
-import { browserDispatcher } from '../lib/browser-arrivals.js'
+import { browserDispatcher, browserRotation } from '../lib/browser-arrivals.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -104,7 +104,7 @@ async function mapLimited(items, limit, task) {
 // One user per organisation the load-test stub allocates for this run. Users
 // still sign in as the account's seeded login; the X-EPR-Load-Test-Session
 // header tells the stub which allocated organisation that user is acting for.
-async function usersForAllocations(accounts, mix, { year, iterationCount }) {
+async function usersForAllocations(accounts, mix) {
   const { runId, directProducerAllocations, complianceSchemeAllocations } = await initialiseLoadTestSession({ mix })
   console.log(`Initialised load-test run ${runId}`)
 
@@ -113,43 +113,38 @@ async function usersForAllocations(accounts, mix, { year, iterationCount }) {
     ...directProducerAllocations.map((allocation) => ({ account: accountByType.get('dp'), allocation })),
     ...complianceSchemeAllocations.map((allocation) => ({ account: accountByType.get('cso'), allocation }))
   ].map((entry, position) => ({ ...entry, index: position + 1 }))
-  const needed = iterationCount * NOTES_PER_ITERATION
-
-  return mapLimited(allocated, POOL_LOAD_CONCURRENCY, async ({ account, allocation, index }) => {
-    const { organisationId, userIndex } = allocation
-    const pool = await PrnPool.load(organisationId, year)
-    checkPoolSize(`${account.label} ${organisationId}`, pool, needed)
-    const user = {
-      index,
-      account,
-      organisationId,
-      headers: loadTestSessionHeaders(runId, userIndex),
-      pool
-    }
-    console.log(`[user ${user.index} (${account.type})] X-EPR-Load-Test-Session=${runId}:${userIndex} -> organisation ${organisationId}`)
-    return user
-  })
+  return allocated.map(({ account, allocation, index }) => ({
+    index, account, organisationId: allocation.organisationId,
+    headers: loadTestSessionHeaders(runId, allocation.userIndex)
+  }))
 }
 
-// LOCAL: every user of an account works on that account's one organisation.
-async function usersForSharedAccounts(accounts, { year, iterationCount }) {
-  const users = []
+function usersForSharedAccounts(accounts) {
+  return accounts.flatMap(account => Array.from({ length: account.userCount },
+    () => ({ account, organisationId: account.organisationId })))
+    .map((user, index) => ({ ...user, index: index + 1 }))
+}
 
-  for (const account of accounts) {
-    const pool = await PrnPool.load(account.organisationId, year)
-    checkPoolSize(account.label, pool, account.userCount * iterationCount * NOTES_PER_ITERATION)
-    for (let n = 0; n < account.userCount; n++) {
-      users.push({
-        index: users.length + 1,
-        account,
-        organisationId: account.organisationId,
-        headers: undefined,
-        pool
-      })
-    }
+// A partial rotation only consumes notes for the users who get a turn.
+// LOCAL users can share an organisation and must draw from the same pool.
+export function noteBudgets(users, planned) {
+  const budgets = new Map()
+  const rotation = browserRotation(users)
+  for (let i = 0; i < planned; i++) {
+    const id = rotation[i % rotation.length].organisationId
+    budgets.set(id, (budgets.get(id) ?? 0) + NOTES_PER_ITERATION)
   }
+  return budgets
+}
 
-  return users
+async function preparePools(users, budgets, year) {
+  const pools = new Map()
+  await mapLimited([...budgets], POOL_LOAD_CONCURRENCY, async ([id, needed]) => {
+    const pool = await PrnPool.load(id, year)
+    checkPoolSize(id, pool, needed)
+    pools.set(id, pool)
+  })
+  for (const user of users) user.pool = pools.get(user.organisationId)
 }
 
 // Sign in on the first scheduled start for this slot. Login contributes to
@@ -277,8 +272,6 @@ async function main() {
   const mix = loadTestUserMix({ countVariable: 'LOAD_TEST_PRN_USER_COUNT' })
   const plan = browserPlan('prn')
   const planned = plan.reduce((total, stage) => total + plannedStarts(stage), 0)
-  // Round up for the users who receive an extra turn in the last cycle.
-  const iterationCount = Math.ceil(planned / mix.userCount)
   const p95Thresholds = stepP95Thresholds()
   const accounts = accountsForMix(mix)
   // LOCAL has no load-test allocations: its PRNs live in the real PRN database.
@@ -290,9 +283,11 @@ async function main() {
   await fs.mkdir(RESULTS_DIR, { recursive: true })
   console.log(`PRN and obligations load test against ${url} for ${year}: ${mix.directProducerUserCount} DP and ${mix.complianceSchemeUserCount} CSO users, ${planned} scheduled iterations`)
 
+  const users = perOrganisation ? await usersForAllocations(accounts, mix) : usersForSharedAccounts(accounts)
+  const budgets = noteBudgets(users, planned)
   const seeded = localPrnDataEnabled()
   if (seeded) {
-    const needed = Math.max(...accounts.map((account) => account.userCount)) * iterationCount * NOTES_PER_ITERATION
+    const needed = Math.max(...budgets.values())
     // Every tenth generated note is December waste, reserved for Choose year.
     const count = Math.max(prnsPerAccount(), Math.ceil(needed * 10 / 9))
     if (count > 9999) throw new Error('PRN plan exceeds 9999 local notes per account')
@@ -312,9 +307,7 @@ async function main() {
       headless: true,
       proxy: process.env.HTTP_PROXY ? { server: process.env.HTTP_PROXY } : undefined
     })
-    const users = perOrganisation
-      ? await usersForAllocations(accounts, mix, { year, iterationCount })
-      : await usersForSharedAccounts(accounts, { year, iterationCount })
+    await preparePools(users, budgets, year)
     organisationCount = new Set(users.map((user) => user.organisationId)).size
 
     const start = await runnerSnapshot()

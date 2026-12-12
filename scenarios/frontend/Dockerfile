@@ -12,16 +12,16 @@ RUN apt-get update \
   && /tmp/aws/install \
   && rm -rf /tmp/aws /tmp/awscliv2.zip /var/lib/apt/lists/*
 
-WORKDIR /opt/perftest-lighthouse
+# Build from the repository root so both images use the same scheduler.
+WORKDIR /opt/perftest/scenarios/frontend
+COPY scenarios/frontend/package*.json ./
+RUN npm ci --omit=dev
 
-COPY package.json ./
-RUN npm install --omit=dev
-
-COPY lib/ ./lib/
-COPY tests/ ./tests/
-COPY entrypoint.sh ./
-
-RUN chmod +x ./entrypoint.sh
+COPY lib/ /opt/perftest/lib/
+COPY scenarios/frontend/lib/ ./lib/
+COPY scenarios/frontend/tests/ ./tests/
+COPY scenarios/frontend/entrypoint.sh ./
+RUN chmod +x ./entrypoint.sh && node --input-type=module -e "await import('./tests/csoc-load-test.js'); await import('./tests/prn-obligations-load-test.js')"
 
 ENV S3_ENDPOINT=https://s3.eu-west-2.amazonaws.com
 ENV ENVIRONMENT=perf-test

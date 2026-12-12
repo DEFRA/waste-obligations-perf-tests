@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { browserDispatcher, browserRotation } from './browser-arrivals.js'
 import { runJourney } from './prn-journey-runner.js'
-import { summarise } from '../tests/prn-obligations-load-test.js'
+import { noteBudgets, summarise } from '../tests/prn-obligations-load-test.js'
 
 const users = Array.from({ length: 40 }, (_, index) => ({
   index, account: { type: index < 10 ? 'dp' : 'cso' }
@@ -39,4 +39,14 @@ test('think time falls between load steps and stage summaries keep timings separ
   assert.deepEqual(events, ['one', 'pause', 'two'])
   const rows = [1, 2].map(stage => ({ stage, passed: true, elapsed: stage * 100 }))
   assert.deepEqual(summarise(rows).map(row => row.p95), [100, 200])
+})
+
+test('only scheduled users need notes, with shared pools budgeted once', () => {
+  const slots = users.map((u, i) => ({ ...u, organisationId: i }))
+  assert.deepEqual([...noteBudgets(slots, 1)], [[10, 4]])
+  const budgets = noteBudgets(slots, 41)
+  assert.equal(budgets.get(10), 8)
+  assert.equal(budgets.get(0), 4)
+  assert.deepEqual([...noteBudgets(users.map(u => ({ ...u, organisationId: u.account.type })), 75)],
+    [['cso', 56 * 4], ['dp', 19 * 4]])
 })

@@ -3,6 +3,7 @@ import { browserContextMode } from '../lib/browser-session.js'
 import { chromium } from '@playwright/test'
 import { browserPlan, runPlan, thinkTime, writePlan } from '../../../lib/arrival-plan.mjs'
 import fs from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 import {
@@ -640,7 +641,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err) => {
   console.error(err)
   process.exitCode = 1
 })

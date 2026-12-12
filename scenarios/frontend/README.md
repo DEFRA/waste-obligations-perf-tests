@@ -56,7 +56,8 @@ Per-step output: `results/<step>/report.html` + `report.json`. Top-level
 Use the [root instructions](../../README.md) to configure the target, credentials
 and stub. With host Node, install the frontend dependencies using `npm ci` in
 this directory. For Docker, build from the repository root so the image
-includes the shared scheduler and run lease helpers. Keep profile selection
+includes the shared scheduler and run lease helpers. Build the frontend-only
+image from that same root with `docker build -f scenarios/frontend/Dockerfile .`. Keep profile selection
 in the root configuration. A separate frontend `env.sh` can override values
 passed by the root runner.
 
@@ -273,9 +274,9 @@ signs in on their first turn and keeps a separate session. If that user is
 still busy at the next scheduled turn, the start is missed. A faster user
 cannot take the turn and consume another organisation's notes.
 
-For the default 75 starts across 40 users, the runner budgets two iterations
-per user. Each allocated organisation needs eight available non-December
-notes. LOCAL shares a pool per account and budgets for all its users.
+With the default 75 starts across 40 users, 35 users need eight available
+non-December notes each. The other five need four each. The runner skips
+note checks for users without a turn. LOCAL shares a pool per account.
 
 The run fails on a failed step or when a step exceeds its P95 threshold
 within any stage. The page threshold is `LOAD_TEST_PRN_STEP_P95_MS` (default
