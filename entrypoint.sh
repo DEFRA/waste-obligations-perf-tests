@@ -10,8 +10,12 @@ LOAD_TEST_TASK_STARTED_AT=$(node -e 'console.log(Date.now())')
 LOAD_TEST_RUN_LEASE_LIB="${REPO_LOCATION}/lib/load-test-run-lease.sh"
 
 if [ -f "${REPO_LOCATION}/env.sh" ]; then
+  caller_profile="${PROFILE:-}"
+  caller_scenario="${TEST_SCENARIO:-}"
   echo "Sourcing ${REPO_LOCATION}/env.sh"
   . "${REPO_LOCATION}/env.sh"
+  if [ -n "$caller_profile" ]; then export PROFILE="$caller_profile"; fi
+  if [ -n "$caller_scenario" ]; then export TEST_SCENARIO="$caller_scenario"; fi
 fi
 
 if [ -n "${PROFILE:-}" ]; then
