@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import { browserDispatcher, browserRotation } from './browser-arrivals.js'
 import { runJourney } from './prn-journey-runner.js'
+import { pauseBetweenSteps } from '../tests/csoc-load-test.js'
 import { noteBudgets, summarise } from '../tests/prn-obligations-load-test.js'
 
 const users = Array.from({ length: 40 }, (_, index) => ({
@@ -49,4 +50,14 @@ test('only scheduled users need notes, with shared pools budgeted once', () => {
   assert.equal(budgets.get(0), 4)
   assert.deepEqual([...noteBudgets(users.map(u => ({ ...u, organisationId: u.account.type })), 75)],
     [['cso', 56 * 4], ['dp', 19 * 4]])
+})
+
+test('combined polling keeps its own pace while scheduled CSoC pauses', async () => {
+  let count = 0
+  const pause = () => { count++ }
+  await pauseBetweenSteps('unsubmitted-journey', pause)
+  assert.equal(count, 0)
+  await pauseBetweenSteps('browser-load', pause)
+  await pauseBetweenSteps('all', pause)
+  assert.equal(count, 2)
 })

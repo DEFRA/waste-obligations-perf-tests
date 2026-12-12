@@ -138,10 +138,15 @@ FROM Prn WHERE OrganisationId IN (${ids}) ORDER BY Id;`,
   }
   await fs.writeFile(snapshotPath, JSON.stringify(snapshot, null, 2))
 
-  for (const [index, account] of accounts.entries()) {
-    insertGenerated(account.organisationId, account.tag ?? String.fromCharCode(65 + index), count, year)
+  try {
+    for (const [index, account] of accounts.entries()) {
+      insertGenerated(account.organisationId, account.tag ?? String.fromCharCode(65 + index), count, year)
+    }
+  } catch (error) {
+    // A partial seed can fail before the caller reaches its cleanup block.
+    await restoreLocalPrns(snapshotPath)
+    throw error
   }
-
   return snapshot
 }
 

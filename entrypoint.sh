@@ -125,13 +125,15 @@ esac
 if ! acquire_load_test_run_lease; then exit 1; fi
 load_test_lease_acquired=true
 
+# Compose mounts this directory. Clear old contents without removing the mount.
+mkdir -p "$REPO_LOCATION/results" || exit 1
+find "$REPO_LOCATION/results" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || exit 1
+
 case "$PROFILE" in
   unsubmitted|unsubmitted-journey)
     export AUTH_TOKEN="${AUTH_TOKEN:-$(printf '%s:%s' "$WASTE_OBLIGATION_USERNAME" "$WASTE_OBLIGATION_PASSWORD" | base64 | tr -d '\n')}"
     export LOAD_TEST_USER_COUNT="${LOAD_TEST_USER_COUNT:-500}"
     export LOAD_TEST_CATALOGUE_PATH="${REPO_LOCATION}/results/polling-catalogue.json"
-    rm -rf "${REPO_LOCATION}/results"
-    mkdir -p "${REPO_LOCATION}/results"
     export LOAD_TEST_CONFIGURATION_PATH="$REPO_LOCATION/results/run-configuration.json"
     if [ "$PROFILE" = "unsubmitted-journey" ]; then
       export LOAD_TEST_API_CATALOGUE_PATH="$REPO_LOCATION/results/api-catalogue.json"
@@ -182,10 +184,6 @@ K6_ENTRYPOINT="${BACKEND_DIR}/entrypoint.sh"
 FRONTEND_ENTRYPOINT="${FRONTEND_DIR}/entrypoint.sh"
 UNIFIED_RESULTS="${REPO_LOCATION}/results"
 
-case "$PROFILE" in
-  unsubmitted|unsubmitted-journey) ;;
-  *) rm -rf "$UNIFIED_RESULTS" ;;
-esac
 mkdir -p "$UNIFIED_RESULTS/backend" "$UNIFIED_RESULTS/frontend"
 
 export NOTIFICATION_CAPTURE_RESULTS_DIR="$UNIFIED_RESULTS/notifications"

@@ -254,6 +254,11 @@ async function cancelDeclarations(organisationId, type, year, restoration = 'can
   }
 }
 
+// Combined polling has its own deadlines and concurrency budget.
+export function pauseBetweenSteps(profile, pause = thinkTime) {
+  if (profile !== 'unsubmitted-journey') return pause()
+}
+
 // Each scheduled journey owns its slot through declaration cleanup.
 async function runJourney(browser, slot, url, runId, year, journeyIndex, stage) {
   const { account, index: slotIndex } = slot
@@ -283,7 +288,7 @@ async function runJourney(browser, slot, url, runId, year, journeyIndex, stage) 
     }
     const page = slot.page
     for (const step of steps) {
-      if (step !== steps[0]) await thinkTime()
+      if (step !== steps[0]) await pauseBetweenSteps(process.env.PROFILE)
       const action =
         step === steps[0]
           ? () => page.goto(startPath)
