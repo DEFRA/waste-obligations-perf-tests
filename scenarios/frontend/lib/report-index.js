@@ -133,6 +133,7 @@ ${tables.join('\n')}
 export async function writeLoadTestIndex(parentResultsDir, loadTestResultsDir, {
   runAt,
   concurrency,
+  contextMode,
   iterationsPerUser,
   userStartJitterMilliseconds,
   orgId,
@@ -171,6 +172,7 @@ export async function writeLoadTestIndex(parentResultsDir, loadTestResultsDir, {
       <td class="num">${fmtMs(pct(pass, 95))}</td>
       <td class="num">${fmtMs(pass[pass.length - 1] ?? null)}</td>
       <td class="num">${fmtMs(pct(ttfbs, 50))}</td>
+      <td class="num">${fmtMs(pct(ttfbs, 95))}</td>
       <td class="num">${fmtMs(pct(dcls, 50))}</td>
     </tr>`
     })
@@ -202,7 +204,7 @@ ${fatalUsers.map((u) => `    <tr><td>${u.userIndex}</td><td>${escHtml(u.fatalErr
   const section = `
 <hr style="margin: 2rem 0; border: none; border-top: 1px solid #eee;">
 <h1>Load Test Results</h1>
-<p class="meta">Run at ${now} · ENVIRONMENT=${env} · ${metaLabel ? escHtml(metaLabel) : `${concurrency} parallel users · ${iterationsPerUser} iteration${iterationsPerUser === 1 ? '' : 's'} per user · up to ${userStartJitterMilliseconds}ms user-start jitter`} · org ${escHtml(orgId)}${jsonLink}</p>
+<p class="meta">Run at ${now} · ENVIRONMENT=${env} · ${metaLabel ? escHtml(metaLabel) : `${concurrency} parallel users · ${iterationsPerUser} iteration${iterationsPerUser === 1 ? '' : 's'} per user · up to ${userStartJitterMilliseconds}ms user-start jitter`}${contextMode ? ` · browser context ${escHtml(contextMode)}` : ''} · org ${escHtml(orgId)}${jsonLink}</p>
 <h2>Step Summary</h2>
 <table>
   <thead>
@@ -215,6 +217,7 @@ ${fatalUsers.map((u) => `    <tr><td>${u.userIndex}</td><td>${escHtml(u.fatalErr
       <th class="num">P95</th>
       <th class="num">Max</th>
       <th class="num">P50 TTFB</th>
+      <th class="num">P95 TTFB</th>
       <th class="num">P50 DCL</th>
     </tr>
   </thead>
@@ -223,7 +226,7 @@ ${stepRows}
   </tbody>
 </table>
 ${fatalSection}
-<p class="footer">Times are wall-clock ms from step start to heading visible. TTFB and DCL are browser Navigation Timing values (goto-based steps only).</p>`
+<p class="footer">Times are wall-clock ms from step start to heading visible. TTFB covers the final document request until its first byte. DCL measures time to DOMContentLoaded. Missing samples are excluded.</p>`
 
   const indexPath = path.join(parentResultsDir, 'index.html')
 

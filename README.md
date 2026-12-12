@@ -59,6 +59,25 @@ independent: it chooses the default target hosts, while `PROFILE` chooses the
 workload. `TEST_SCENARIO` still selects a specific K6 script when the selected
 profile includes K6.
 
+### Comparing runs
+
+Check the runner limits before comparing two reports. Tasks with the same
+profile can have different CPU and memory quotas. Each unified workload
+prints its limits and throttled CPU periods in the top-level report and
+writes `results/runner-capacity.json`. The interval includes setup and all
+phases of the profile. A period counts if the kernel throttled the runner at
+least once. The fraction does not measure time lost or service CPU usage.
+Missing cgroup v2 values appear as unknown. The settings export logs the
+limits and keeps its existing settings-only upload.
+
+For repeated browser journeys, `LOAD_TEST_BROWSER_CONTEXT_MODE=user`
+keeps one context per virtual user. The default `journey` starts fresh each
+time. Compare like with like because cookies and cached assets can survive
+between journeys. This affects PRN journeys and repeated CSoC iterations.
+The CSoC rate dispatcher and combined polling journeys still start fresh.
+Lighthouse still runs isolated audits. Polling, k6 and settings have no
+browser context to reuse. A one-journey allocation gains nothing from reuse.
+
 The `settings` profile writes environment values as strings and unset values as
 `null`. It includes credentials in clear text and uploads the file to the CDP
 results location when configured. Use an appropriately restricted results

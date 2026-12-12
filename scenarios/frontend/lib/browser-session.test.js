@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { browserContextMode, runBrowserJourneys } from './prn-browser-session.js'
+import { browserContextMode, runBrowserJourneys } from './browser-session.js'
 
 function fixture() {
   const closed = []
@@ -39,7 +39,7 @@ test('failed journeys discard the page and exceptions still close the replacemen
 })
 
 test('rejects an ambiguous workload', () => {
-  assert.throws(() => browserContextMode('shared'), /LOAD_TEST_PRN_CONTEXT_MODE/)
+  assert.throws(() => browserContextMode('shared'), /LOAD_TEST_BROWSER_CONTEXT_MODE/)
 })
 
 test('step and navigation percentiles use independent successful samples', async () => {
@@ -56,4 +56,28 @@ test('step and navigation percentiles use independent successful samples', async
   assert.equal(page.failed, 1)
   assert.equal(page.skipped, 1)
   assert.equal(csv.ttfbP95, null)
+})
+
+test('CSoC report shows context mode and p95 first byte separately from page time', async t => {
+  const { writeLoadTestIndex } = await import('./report-index.js')
+  const { mkdtemp, writeFile, readFile, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const dir = await mkdtemp(tmpdir() + '/csoc-report-')
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await writeFile(dir + '/load-test-example.json', '{}')
+  await writeFile(dir + '/index.html', '<body></body>')
+  await writeLoadTestIndex(dir, dir, {
+    runAt: new Date(), contextMode: 'user', concurrency: 1, iterationsPerUser: 2,
+    orgId: 'example', userStartJitterMilliseconds: 0,
+    users: [{ timings: [
+      { step: 'home', elapsed: 600, ttfb: 41, passed: true },
+      { step: 'home', elapsed: 800, ttfb: 92, passed: true },
+      { step: 'home', elapsed: 990, ttfb: 900, passed: false }
+    ] }]
+  })
+  const html = await readFile(dir + '/index.html', 'utf8')
+  assert.match(html, /browser context user/)
+  assert.match(html, /P95 TTFB/)
+  assert.match(html, /800 ms[\s\S]*41 ms[\s\S]*92 ms/)
+  assert.doesNotMatch(html, /900 ms/)
 })

@@ -1,3 +1,4 @@
+import { browserContextMode } from '../lib/browser-session.js'
 import { chromium } from '@playwright/test'
 import { randomInt } from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -104,6 +105,8 @@ async function measureStep(page, action, expectHeading) {
   }
 }
 
+const contextMode = browserContextMode()
+
 async function runUser(
   browser,
   virtualUserIndex,
@@ -127,6 +130,8 @@ async function runUser(
   let iterationsCompleted = 0
   let journeyFailed = false
   let membershipError = null
+  let ctx
+  let page
   const restorationMode = 'cancel'
   let persistedOutcomeStatus = null
   let cleanupCancelledDeclarationCount = 0
@@ -144,12 +149,8 @@ async function runUser(
     }
 
     for (let iteration = 1; iteration <= iterationCount; iteration++) {
-      let ctx
       let iterationPassed = true
-
-      try {
-        // Each repetition uses a fresh context seeded only with the captured
-        // authenticated state, allocated organisation and load-test header.
+      if (!ctx) {
         ctx = await browser.newContext({
           storageState,
           baseURL: url,
@@ -157,39 +158,34 @@ async function runUser(
           viewport: { width: 1280, height: 720 },
           extraHTTPHeaders: loadTestSessionHeaders(runId, userIndex)
         })
-        const page = await ctx.newPage()
-
-        for (const step of steps) {
-          const action =
-            step === steps[0]
-              ? () => page.goto(startPath)
-              : () => step.enter(page)
-
-          const result = await measureStep(page, action, step.expectHeading)
-          timings.push({ iteration, step: step.name, ...result })
-
-          if (result.passed) {
-            console.log(
-              `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} ${result.elapsed}ms ✓`
-            )
-          } else {
-            console.log(
-              `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} FAILED — ${result.error?.split('\n')[0]}`
-            )
-            iterationPassed = false
-            break
-          }
-        }
-      } finally {
-        try {
-          await ctx?.close()
-        } catch (closeErr) {
-          console.log(
-            `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ctx.close() failed: ${closeErr.message}`
-          )
-        }
+        page = await ctx.newPage()
       }
 
+      for (const step of steps) {
+        const action =
+          step === steps[0]
+            ? () => page.goto(startPath)
+            : () => step.enter(page)
+
+        const result = await measureStep(page, action, step.expectHeading)
+        timings.push({ iteration, step: step.name, ...result })
+
+        if (result.passed) {
+          console.log(
+            `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} ${result.elapsed}ms ✓`
+          )
+        } else {
+          console.log(
+            `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} FAILED — ${result.error?.split('\n')[0]}`
+          )
+          iterationPassed = false
+          break
+        }
+      }
+      if (contextMode === 'journey') {
+        await ctx.close().catch(error => console.warn('Browser context cleanup failed', error.message))
+        ctx = undefined
+      }
       if (!iterationPassed) {
         journeyFailed = true
         break
@@ -216,6 +212,7 @@ async function runUser(
     journeyFailed = true
     membershipError = error.message
   } finally {
+    await ctx?.close().catch(error => console.warn('Browser context cleanup failed', error.message))
     if (combinedProfile) {
       const result = await finaliseCombinedJourney({
         failed: journeyFailed,
@@ -927,6 +924,12 @@ async function main() {
       }
     }
 
+    // Dispatchers allocate one journey at a time, always with a fresh context.
+    const effectiveMode = combinedProfile || (ratePerMinute !== null && durationMs !== null)
+      ? 'journey'
+      : contextMode
+    jsonPayload.contextMode = effectiveMode
+    indexMeta.contextMode = effectiveMode
     const outPath = path.join(
       RESULTS_DIR,
       `load-test-${runAt.replace(/[:.]/g, '-')}.json`

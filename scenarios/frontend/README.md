@@ -262,9 +262,9 @@ download, today the PRN and PERN CSV (default 10000, the team's download NFR).
 
 ### Comparing browser load runs
 
-`LOAD_TEST_PRN_CONTEXT_MODE=journey` (default) starts a fresh browser context
+`LOAD_TEST_BROWSER_CONTEXT_MODE=journey` (default) starts a fresh browser context
 and page from the user's signed-in state for each journey. Use
-`LOAD_TEST_PRN_CONTEXT_MODE=user` to keep one page and context per user
+`LOAD_TEST_BROWSER_CONTEXT_MODE=user` to keep one page and context per user
 across journeys and iterations. This preserves cookies and warms the browser
 cache. A failed journey discards that context. Each user still gets a separate
 session and runs the same steps, including CSV downloads.

@@ -1,8 +1,8 @@
 // Each virtual user owns its context. Discard it after a failure so a
 // broken page or a half-finished form cannot affect the next journey.
-export function browserContextMode(value = process.env.LOAD_TEST_PRN_CONTEXT_MODE ?? 'journey') {
+export function browserContextMode(value = process.env.LOAD_TEST_BROWSER_CONTEXT_MODE ?? 'journey') {
   if (value !== 'journey' && value !== 'user') {
-    throw new Error('LOAD_TEST_PRN_CONTEXT_MODE must be journey or user')
+    throw new Error('LOAD_TEST_BROWSER_CONTEXT_MODE must be journey or user')
   }
   return value
 }
