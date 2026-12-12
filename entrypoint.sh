@@ -32,7 +32,29 @@ if [ -f "${REPO_LOCATION}/env.sh" ]; then
   caller_profile="${PROFILE:-}"
   caller_scenario="${TEST_SCENARIO:-}"
   echo "Sourcing ${REPO_LOCATION}/env.sh"
+  saved_LOAD_TEST_PROFILES="${LOAD_TEST_PROFILES:-}"
+  saved_LOAD_TEST_STAGES="${LOAD_TEST_STAGES:-}"
+  saved_LOAD_TEST_PRN_STAGES="${LOAD_TEST_PRN_STAGES:-}"
+  saved_LOAD_TEST_PRN_RATE_PER_MINUTE="${LOAD_TEST_PRN_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_RATE_PER_MINUTE="${LOAD_TEST_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_DURATION_MS="${LOAD_TEST_DURATION_MS:-}"
+  saved_LOAD_TEST_PRN_USER_COUNT="${LOAD_TEST_PRN_USER_COUNT:-}"
+  saved_LOAD_TEST_USER_COUNT="${LOAD_TEST_USER_COUNT:-}"
+  saved_LOAD_TEST_CSO_PERCENTAGE="${LOAD_TEST_CSO_PERCENTAGE:-}"
+  saved_LOAD_TEST_THINK_MIN_MS="${LOAD_TEST_THINK_MIN_MS:-}"
+  saved_LOAD_TEST_THINK_MAX_MS="${LOAD_TEST_THINK_MAX_MS:-}"
   . "${REPO_LOCATION}/env.sh"
+  if [ -n "$saved_LOAD_TEST_PROFILES" ]; then export LOAD_TEST_PROFILES="$saved_LOAD_TEST_PROFILES"; fi
+  if [ -n "$saved_LOAD_TEST_STAGES" ]; then export LOAD_TEST_STAGES="$saved_LOAD_TEST_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_STAGES" ]; then export LOAD_TEST_PRN_STAGES="$saved_LOAD_TEST_PRN_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_RATE_PER_MINUTE" ]; then export LOAD_TEST_PRN_RATE_PER_MINUTE="$saved_LOAD_TEST_PRN_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_RATE_PER_MINUTE" ]; then export LOAD_TEST_RATE_PER_MINUTE="$saved_LOAD_TEST_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_DURATION_MS" ]; then export LOAD_TEST_DURATION_MS="$saved_LOAD_TEST_DURATION_MS"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_USER_COUNT" ]; then export LOAD_TEST_PRN_USER_COUNT="$saved_LOAD_TEST_PRN_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_USER_COUNT" ]; then export LOAD_TEST_USER_COUNT="$saved_LOAD_TEST_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_CSO_PERCENTAGE" ]; then export LOAD_TEST_CSO_PERCENTAGE="$saved_LOAD_TEST_CSO_PERCENTAGE"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MIN_MS" ]; then export LOAD_TEST_THINK_MIN_MS="$saved_LOAD_TEST_THINK_MIN_MS"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MAX_MS" ]; then export LOAD_TEST_THINK_MAX_MS="$saved_LOAD_TEST_THINK_MAX_MS"; fi
   if [ -n "$caller_profile" ]; then export PROFILE="$caller_profile"; fi
   if [ -n "$caller_scenario" ]; then export TEST_SCENARIO="$caller_scenario"; fi
 fi
