@@ -148,7 +148,9 @@ export async function writeLoadTestIndex(parentResultsDir, loadTestResultsDir, {
   const fmtMs = (v) => (v == null ? '—' : `${v} ms`)
 
   const byStep = {}
-  for (const { step, elapsed, passed, ttfb, dcl } of users.flatMap((u) => u.timings)) {
+  for (const timing of users.flatMap(u => u.timings)) {
+    const { elapsed, passed, ttfb, dcl, stage } = timing
+    const step = stage ? `${stage} · ${timing.step}` : timing.step
     if (!byStep[step]) byStep[step] = { pass: [], fail: 0, ttfbs: [], dcls: [] }
     if (passed) {
       byStep[step].pass.push(elapsed)
@@ -205,6 +207,7 @@ ${fatalUsers.map((u) => `    <tr><td>${u.userIndex}</td><td>${escHtml(u.fatalErr
 <hr style="margin: 2rem 0; border: none; border-top: 1px solid #eee;">
 <h1>Load Test Results</h1>
 <p class="meta">Run at ${now} · ENVIRONMENT=${env} · ${metaLabel ? escHtml(metaLabel) : `${concurrency} parallel users · ${iterationsPerUser} iteration${iterationsPerUser === 1 ? '' : 's'} per user · up to ${userStartJitterMilliseconds}ms user-start jitter`}${contextMode ? ` · browser context ${escHtml(contextMode)}` : ''} · org ${escHtml(orgId)}${jsonLink}</p>
+${loadTestFiles.includes('arrival-plan.html') ? '<p><a href="load-test/arrival-plan.html">Journey arrivals and missed starts by stage</a></p>' : ''}
 <h2>Step Summary</h2>
 <table>
   <thead>

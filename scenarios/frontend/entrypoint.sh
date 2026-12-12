@@ -12,7 +12,9 @@ caller_run_id="${EPR_LOAD_TEST_RUN_ID:-}"
 caller_stub_base_url="${EPR_AZURE_STUB_BASE_URL:-}"
 caller_backend_base_url="${EPR_BACKEND_BASE_URL:-}"
 
-if [ -f "./env.sh" ]; then
+if [ -n "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
+  echo "Using root group configuration"
+elif [ -f "./env.sh" ]; then
   echo "env.sh file found"
   . ./env.sh
 else
@@ -117,9 +119,14 @@ if [ "$CI" = "true" ]; then
 fi
 
 REPO_LOCATION=$(cd "$(dirname "$0")" && pwd)
-RESULTS_DIR="${REPO_LOCATION}/results"
+RESULTS_DIR="${LOAD_TEST_MEMBER_RESULTS:-${REPO_LOCATION}/results}"
 
 cd "$REPO_LOCATION" || exit 1
+# A standalone browser run must never append to a previous profile's index.
+if [ -z "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
+  rm -rf "$REPO_LOCATION/results" || exit 1
+fi
+mkdir -p "$RESULTS_DIR" || exit 1
 
 if [ ! -d node_modules ]; then
   echo "Installing dependencies..."
@@ -131,10 +138,6 @@ if [ "$PROFILE" = "all" ] || [ "$PROFILE" = "browser-load" ] || [ "$PROFILE" = "
   echo "Using EPR_AZURE_STUB_BASE_URL: $EPR_AZURE_STUB_BASE_URL"
   echo "Using LOAD_TEST_USER_COUNT: ${LOAD_TEST_USER_COUNT:-40}"
   echo "Using LOAD_TEST_CSO_PERCENTAGE: ${LOAD_TEST_CSO_PERCENTAGE:-75}"
-  echo "Using LOAD_TEST_USER_ITERATIONS: ${LOAD_TEST_USER_ITERATIONS:-1}"
-  echo "Using LOAD_TEST_USER_START_JITTER_MS: ${LOAD_TEST_USER_START_JITTER_MS:-0}"
-  echo "Using LOAD_TEST_RATE_PER_MINUTE: ${LOAD_TEST_RATE_PER_MINUTE:-(back-to-back)}"
-  echo "Using LOAD_TEST_DURATION_MS: ${LOAD_TEST_DURATION_MS:-(iteration-count mode)}"
   echo "Using LOAD_TEST_DP_JOURNEY_P95_MS: ${LOAD_TEST_DP_JOURNEY_P95_MS:-3000}"
   echo "Using LOAD_TEST_CSO_JOURNEY_P95_MS: ${LOAD_TEST_CSO_JOURNEY_P95_MS:-3000}"
   echo "Using load-test user mix: ${direct_producer_user_count} Direct Producer, ${compliance_scheme_user_count} Compliance Scheme Officer"
@@ -193,8 +196,6 @@ if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-browser
   echo "--- PRN and obligations browser load test ---"
   echo "Using LOAD_TEST_PRN_USER_COUNT: ${LOAD_TEST_PRN_USER_COUNT:-40}"
   echo "Using LOAD_TEST_CSO_PERCENTAGE: ${LOAD_TEST_CSO_PERCENTAGE:-75}"
-  echo "Using LOAD_TEST_PRN_USER_ITERATIONS: ${LOAD_TEST_PRN_USER_ITERATIONS:-1}"
-  echo "Using LOAD_TEST_USER_START_JITTER_MS: ${LOAD_TEST_USER_START_JITTER_MS:-0}"
   echo "Using LOAD_TEST_PRN_STEP_P95_MS: ${LOAD_TEST_PRN_STEP_P95_MS:-3000}"
   echo "Using LOAD_TEST_PRN_DOWNLOAD_P95_MS: ${LOAD_TEST_PRN_DOWNLOAD_P95_MS:-10000}"
   node tests/prn-obligations-load-test.js

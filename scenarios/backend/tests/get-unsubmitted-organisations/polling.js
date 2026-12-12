@@ -1,4 +1,6 @@
 import http from 'k6/http'
+import exec from 'k6/execution'
+import { pollingVariant } from '../../lib/load-model.js'
 import { check, sleep } from 'k6'
 import { baseUrl, headers, httpParams } from '../../lib/config.js'
 import { buildHandleSummary } from '../../lib/summary.js'
@@ -33,7 +35,7 @@ export default function () {
   const type = allocation.operatorOrganisationId ? 'ComplianceScheme' : 'DirectProducer'
   const minimumTypeCount = Math.max(0, catalogue.allocations.slice(0, catalogue.initialOrganisationCount)
     .filter(item => !!item.operatorOrganisationId === !!allocation.operatorOrganisationId).length)
-  const variant = __ITER % 4
+  const variant = pollingVariant(exec.scenario.iterationInTest)
   const query = variant === 0 ? '&pageSize=100&page=1&sort=Name[asc]'
     : variant === 1 ? `&registrationType=${type}&country=GB-ENG&pageSize=20&page=1&sort=ReferenceNumber[desc]`
       : variant === 2 ? `&search=${encodeURIComponent(allocation.complianceSchemeName ?? allocation.organisationName)}&pageSize=100&page=1`

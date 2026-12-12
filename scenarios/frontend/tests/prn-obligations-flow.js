@@ -11,17 +11,15 @@ import { chromium } from '@playwright/test'
 import { playAudit } from 'playwright-lighthouse'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-import { auditProfiles, baseUrl, lighthouseDebugPort, obligationYear, performanceFloor } from '../lib/config.js'
+import { frontendResults, auditProfiles, baseUrl, lighthouseDebugPort, obligationYear, performanceFloor } from '../lib/config.js'
 import { signInAt } from '../lib/auth.js'
 import { journeys, journeyContext, signInTarget } from '../lib/prn-obligations-steps.js'
 import { PrnPool } from '../lib/prn-pool.js'
 import { localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
 import { writeIndex } from '../lib/report-index.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const RESULTS_DIR = path.resolve(__dirname, '..', 'results', 'prn-obligations-lighthouse')
+const RESULTS_DIR = path.resolve(frontendResults(), 'prn-obligations-lighthouse')
 const ACCOUNT_TYPES = new Set(['dp', 'cso'])
 let nextDebugPort = lighthouseDebugPort
 

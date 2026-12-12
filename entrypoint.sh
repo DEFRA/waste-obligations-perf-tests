@@ -27,15 +27,19 @@ else
 fi
 
 case "$PROFILE_VALUE" in
-  all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
+  group|all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
     ;;
   *)
-    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load" >&2
+    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: group, all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load" >&2
     exit 2
     ;;
 esac
 
 export PROFILE="$PROFILE_VALUE"
+unset LOAD_TEST_MEMBER_RESULTS LOAD_TEST_GROUP_BARRIER
+if [ "$PROFILE" = group ]; then
+  node "$REPO_LOCATION/lib/profile-group.mjs" validate || exit 2
+fi
 
 runner_report="$REPO_LOCATION/lib/runner-report.mjs"
 runner_start=$(node "$runner_report") || runner_start=''
@@ -273,6 +277,16 @@ case "$PROFILE" in
       cp "$UNIFIED_RESULTS/backend/unsubmitted-polling/summary.html" "$UNIFIED_RESULTS/backend/index.html"
     fi
     ;;
+  group)
+    if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
+      (cd "$FRONTEND_DIR" && npm ci) || exit 1
+    fi
+    frontend_group_file="$UNIFIED_RESULTS/group-process.json"
+    node "$REPO_LOCATION/lib/owned-workload.mjs" run "$frontend_group_file" "$EPR_LOAD_TEST_RUN_ID" "$REPO_LOCATION" node lib/profile-group.mjs &
+    frontend_pid=$!
+    wait "$frontend_pid" || frontend_exit=$?
+    frontend_pid=""
+    ;;
   all)
     run_backend
     run_frontend
@@ -352,6 +366,14 @@ $(if [ "$PROFILE" = "unsubmitted-journey" ]; then
   echo "<a class=\"card\" href=\"get-unsubmitted-organisations/index.html\"><h2>Unsubmitted API — baseline and repeated A/B rounds <span class=\"badge ${api_status}\">${api_label}</span></h2><div class=\"summary\">Separate SLA gates, pagination, observed totals and phase timings. Shortened windows are labelled SMOKE.</div></a>"
 fi)
 
+$(if [ "$PROFILE" = group ]; then
+  if [ -f "$UNIFIED_RESULTS/group/index.html" ]; then
+    echo '<a class="card" href="group/index.html"><h2>Concurrent profiles</h2>Individual reports and outcomes</a>'
+  else
+    echo '<p>Group failed before reporting. Check the runner log.</p>'
+  fi
+else
+  cat <<CARDS
 <a class="card" href="backend/index.html">
   <h2>Backend — K6 API load tests
     <span class="badge $(echo "$k6_status" | tr '[:upper:]' '[:lower:]')">${k6_status}</span>
@@ -365,7 +387,8 @@ fi)
   </h2>
   <div class="summary">${frontend_count} report artifact(s). Lighthouse scores and browser-load timing reports, when selected.</div>
 </a>
-
+CARDS
+fi)
 $(if [ "${NOTIFICATION_CAPTURE_ENABLED:-false}" = "true" ]; then
   echo '<a class="card" href="notifications/index.html"><h2>Captured notification requests</h2><div class="summary">Stub acceptance, recipients, templates and personalisation. No email sent.</div></a>'
 fi)

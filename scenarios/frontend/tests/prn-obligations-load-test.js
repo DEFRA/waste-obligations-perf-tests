@@ -1,7 +1,7 @@
 // Browser load test of the Accept & Reject PRNs and Manage Obligations pages.
 // LOAD_TEST_PRN_USER_COUNT virtual users (LOAD_TEST_CSO_PERCENTAGE of them
-// compliance scheme users) each sign in once with their own session, then run
-// every journey LOAD_TEST_PRN_USER_ITERATIONS times, concurrently with the others.
+// compliance scheme users) each sign in once with their own session, then
+// take turns starting a full set of journeys on a fixed arrival schedule.
 // Each step is timed as in csoc-load-test.js; the run fails on any failed step
 // or a step whose P95 exceeds its limit: LOAD_TEST_PRN_STEP_P95_MS for a page,
 // LOAD_TEST_PRN_DOWNLOAD_P95_MS for a file download (lib/step-thresholds.js).
@@ -16,16 +16,17 @@
 // accept or reject the same note.
 
 import { chromium } from '@playwright/test'
-import { randomInt } from 'node:crypto'
+import { browserPlan, plannedStarts, runPlan, writePlan, thinkTime } from '../../../lib/arrival-plan.mjs'
+import { browserDispatcher } from '../lib/browser-arrivals.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { baseUrl, obligationYear } from '../lib/config.js'
+import { frontendResults, baseUrl, obligationYear } from '../lib/config.js'
 import { signInAt } from '../lib/auth.js'
 import { journeys, journeyContext, signInTarget } from '../lib/prn-obligations-steps.js'
 import { runJourney } from '../lib/prn-journey-runner.js'
-import { browserContextMode, runBrowserJourneys } from '../lib/browser-session.js'
+import { browserContextMode, browserSession } from '../lib/browser-session.js'
 import { runnerSnapshot, runnerCapacity, capacityLabel } from '../lib/runner-capacity.js'
 import { PrnPool } from '../lib/prn-pool.js'
 import { downloadStepNames, stepP95Thresholds, thresholdFor } from '../lib/step-thresholds.js'
@@ -33,23 +34,15 @@ import { localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns
 import {
   initialiseLoadTestSession,
   loadTestSessionHeaders,
-  loadTestUserIterations,
-  loadTestUserMix,
-  loadTestUserStartJitterMilliseconds
+  loadTestUserMix
 } from '../lib/load-test-session.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const RESULTS_DIR = path.resolve(__dirname, '..', 'results', 'prn-obligations-load')
-const SIGN_IN_CONCURRENCY = 5
+const RESULTS_DIR = path.resolve(frontendResults(), 'prn-obligations-load')
 // Each allocated organisation's pool is read from the API before the run.
 const POOL_LOAD_CONCURRENCY = 5
 
 // Notes each iteration of every journey uses: accept 1, reject 1, accept selected 2.
 const NOTES_PER_ITERATION = 4
-
-function delay(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds))
-}
 
 function requireEnvironmentValue(name) {
   const value = process.env[name]
@@ -86,10 +79,6 @@ function accountsForMix({ directProducerUserCount, complianceSchemeUserCount }) 
   return accounts
 }
 
-function startDelay(jitter) {
-  return jitter > 0 ? randomInt(0, jitter + 1) : 0
-}
-
 function checkPoolSize(label, pool, needed) {
   console.log(`[${label}] ${pool.remaining} PRNs and PERNs awaiting acceptance; the run uses ${needed}`)
   if (pool.remaining < needed) {
@@ -115,7 +104,7 @@ async function mapLimited(items, limit, task) {
 // One user per organisation the load-test stub allocates for this run. Users
 // still sign in as the account's seeded login; the X-EPR-Load-Test-Session
 // header tells the stub which allocated organisation that user is acting for.
-async function usersForAllocations(accounts, mix, { year, iterationCount, jitter }) {
+async function usersForAllocations(accounts, mix, { year, iterationCount }) {
   const { runId, directProducerAllocations, complianceSchemeAllocations } = await initialiseLoadTestSession({ mix })
   console.log(`Initialised load-test run ${runId}`)
 
@@ -135,8 +124,7 @@ async function usersForAllocations(accounts, mix, { year, iterationCount, jitter
       account,
       organisationId,
       headers: loadTestSessionHeaders(runId, userIndex),
-      pool,
-      startDelayMilliseconds: startDelay(jitter)
+      pool
     }
     console.log(`[user ${user.index} (${account.type})] X-EPR-Load-Test-Session=${runId}:${userIndex} -> organisation ${organisationId}`)
     return user
@@ -144,7 +132,7 @@ async function usersForAllocations(accounts, mix, { year, iterationCount, jitter
 }
 
 // LOCAL: every user of an account works on that account's one organisation.
-async function usersForSharedAccounts(accounts, { year, iterationCount, jitter }) {
+async function usersForSharedAccounts(accounts, { year, iterationCount }) {
   const users = []
 
   for (const account of accounts) {
@@ -156,8 +144,7 @@ async function usersForSharedAccounts(accounts, { year, iterationCount, jitter }
         account,
         organisationId: account.organisationId,
         headers: undefined,
-        pool,
-        startDelayMilliseconds: startDelay(jitter)
+        pool
       })
     }
   }
@@ -165,51 +152,47 @@ async function usersForSharedAccounts(accounts, { year, iterationCount, jitter }
   return users
 }
 
-// Each virtual user signs in once in its own context: the multi-select
-// journey keeps its selection in the session, so users can't share one.
-async function signInUsers(browser, users, url) {
-  const queue = [...users]
-
-  async function worker() {
-    for (let user = queue.shift(); user; user = queue.shift()) {
-      const context = await browser.newContext({
-        baseURL: url,
-        ignoreHTTPSErrors: true,
-        viewport: { width: 1280, height: 720 }
-      })
-      const page = await context.newPage()
-      const target = signInTarget(user.account.journey, user.account.organisationId)
-      await signInAt(page, { email: user.account.email, password: user.account.password, ...target })
-      await page.close()
-      user.storageState = await context.storageState()
-      await context.close()
-      console.log(`[user ${user.index} (${user.account.type})] signed in`)
-    }
+// Sign in on the first scheduled start for this slot. Login contributes to
+// in-flight work, but is outside the measured page steps.
+async function signIn(browser, user, url) {
+  const context = await browser.newContext({
+    baseURL: url,
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1280, height: 720 }
+  })
+  try {
+    const page = await context.newPage()
+    const target = signInTarget(user.account.journey, user.account.organisationId)
+    await signInAt(page, { email: user.account.email, password: user.account.password, ...target })
+    return await context.storageState()
+  } finally {
+    await context.close()
   }
-
-  await Promise.all(Array.from({ length: Math.min(SIGN_IN_CONCURRENCY, users.length) }, worker))
 }
 
-async function runUser(browser, user, url, iterationCount, mode) {
-  if (user.startDelayMilliseconds > 0) {
-    await delay(user.startDelayMilliseconds)
-  }
-  const options = {
+async function runIteration(browser, user, url, stage, iteration, mode, rows) {
+  user.storageState ??= await signIn(browser, user, url)
+  user.session ??= browserSession(browser, {
     storageState: user.storageState,
     baseURL: url,
     ignoreHTTPSErrors: true,
     viewport: { width: 1280, height: 720 },
     extraHTTPHeaders: user.headers
-  }
-  return runBrowserJourneys(browser, options, mode, iterationCount, journeys, async (page, journey, iteration) => {
+  }, mode)
+  let failed = false
+  for (const [index, journey] of journeys.entries()) {
+    if (index > 0) await thinkTime()
     const ctx = journeyContext(user.account.journey, user.organisationId, user.pool)
-    const rows = await runJourney(page, journey, ctx)
-    return rows.map(row => {
-      const outcome = row.skipped ? `SKIPPED (${row.skipped})` : row.passed ? `${row.elapsed}ms ✓` : `FAILED — ${row.error}`
-      console.log(`[user ${user.index} (${user.account.type}) iteration ${iteration}/${iterationCount}] ${row.step} ${outcome}`)
-      return { user: user.index, accountType: user.account.type, iteration, ...row }
-    })
-  })
+    const steps = await user.session.visit(page => runJourney(page, journey, ctx, thinkTime))
+    for (const row of steps) {
+      if (!row.passed && !row.skipped) {
+        console.error(`[${stage} user ${user.index}] ${row.step} failed: ${row.error}`)
+        failed = true
+      }
+      rows.push({ stage, user: user.index, accountType: user.account.type, iteration, ...row })
+    }
+  }
+  if (failed) throw new Error(`User ${user.index} failed iteration ${iteration}`)
 }
 
 function percentile(sorted, p) {
@@ -221,8 +204,9 @@ export function summarise(rows) {
   const byStep = new Map()
 
   for (const row of rows) {
-    const key = `${row.accountType}|${row.journey}|${row.step}`
+    const key = `${row.stage}|${row.accountType}|${row.journey}|${row.step}`
     const entry = byStep.get(key) ?? {
+      stage: row.stage,
       accountType: row.accountType,
       journey: row.journey,
       step: row.step,
@@ -270,17 +254,17 @@ async function writeReport(summary, meta) {
     .map((entry) => {
       const limit = thresholdFor(entry.step, meta.p95Thresholds, downloads)
       const status = entry.failed > 0 ? 'FAIL' : entry.skipped > 0 && entry.count === 0 ? 'SKIPPED' : entry.p95 > limit ? 'FAIL (P95)' : 'PASS'
-      return `<tr>${cell(entry.accountType)}${cell(entry.journey)}${cell(entry.step)}${cell(entry.count)}${cell(entry.failed)}${cell(entry.skipped ? `${entry.skipped}: ${entry.skipReason}` : 0)}${cell(entry.p50)}${cell(entry.p95)}${cell(entry.p99)}${cell(entry.max)}${cell(entry.ttfbP95)}${cell(status)}</tr>`
+      return `<tr>${cell(entry.stage)}${cell(entry.accountType)}${cell(entry.journey)}${cell(entry.step)}${cell(entry.count)}${cell(entry.failed)}${cell(entry.skipped ? `${entry.skipped}: ${entry.skipReason}` : 0)}${cell(entry.p50)}${cell(entry.p95)}${cell(entry.p99)}${cell(entry.max)}${cell(entry.ttfbP95)}${cell(status)}</tr>`
     })
     .join('\n')
 
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PRN and obligations load test</title>
 <style>body{font-family:system-ui,sans-serif;margin:0;padding:24px}table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}th{background:#f3f3f3}</style></head>
 <body><h1>Accept &amp; Reject PRNs and Manage Obligations: browser load test</h1>
-<p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.users} users (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} organisation(s) · ${meta.iterations} iteration(s) each · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
+<p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.slotsUsed} of ${meta.users} user slots used (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} allocated organisation(s) · <a href="arrival-plan.html">${meta.planned} scheduled iterations and actual starts by stage</a> · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
 <p>Browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
 <p>TTFB measures the final navigation request to first byte. Step P95 includes browser actions and page readiness. Only step P95 determines the timing result.</p>
-<table><thead><tr><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Result</th></tr></thead>
+<table><thead><tr><th>Stage</th><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Result</th></tr></thead>
 <tbody>${rows}</tbody></table></body></html>`
 
   await fs.writeFile(path.join(RESULTS_DIR, 'index.html'), html)
@@ -289,12 +273,12 @@ async function writeReport(summary, meta) {
 async function main() {
   const url = baseUrl()
   const year = obligationYear()
-  // Its own user count and iterations: the shared LOAD_TEST_USER_* values are
-  // sized for the CSoC test's paced run, far beyond the notes this test has.
   const contextMode = browserContextMode()
   const mix = loadTestUserMix({ countVariable: 'LOAD_TEST_PRN_USER_COUNT' })
-  const iterationCount = loadTestUserIterations({ variable: 'LOAD_TEST_PRN_USER_ITERATIONS' })
-  const jitter = loadTestUserStartJitterMilliseconds()
+  const plan = browserPlan('prn')
+  const planned = plan.reduce((total, stage) => total + plannedStarts(stage), 0)
+  // Round up for the users who receive an extra turn in the last cycle.
+  const iterationCount = Math.ceil(planned / mix.userCount)
   const p95Thresholds = stepP95Thresholds()
   const accounts = accountsForMix(mix)
   // LOCAL has no load-test allocations: its PRNs live in the real PRN database.
@@ -304,38 +288,50 @@ async function main() {
 
   await fs.rm(RESULTS_DIR, { recursive: true, force: true })
   await fs.mkdir(RESULTS_DIR, { recursive: true })
-  console.log(`PRN and obligations load test against ${url} for ${year}: ${mix.directProducerUserCount} DP and ${mix.complianceSchemeUserCount} CSO users, ${iterationCount} iteration(s) each`)
+  console.log(`PRN and obligations load test against ${url} for ${year}: ${mix.directProducerUserCount} DP and ${mix.complianceSchemeUserCount} CSO users, ${planned} scheduled iterations`)
 
   const seeded = localPrnDataEnabled()
   if (seeded) {
     const needed = Math.max(...accounts.map((account) => account.userCount)) * iterationCount * NOTES_PER_ITERATION
-    const count = Math.max(prnsPerAccount(), needed)
+    // Every tenth generated note is December waste, reserved for Choose year.
+    const count = Math.max(prnsPerAccount(), Math.ceil(needed * 10 / 9))
+    if (count > 9999) throw new Error('PRN plan exceeds 9999 local notes per account')
     console.log(`LOCAL: adding ${count} PRNs and PERNs awaiting acceptance to each account`)
     await prepareLocalPrns(accounts, { count, year, snapshotPath })
   }
 
-  const browser = await chromium.launch({
-    headless: true,
-    proxy: process.env.HTTP_PROXY ? { server: process.env.HTTP_PROXY } : undefined
-  })
-  let rows = []
+  let browser
+  const rows = []
+  const used = new Set()
+  let stages
   let organisationCount = 0
   let capacity
 
   try {
+    browser = await chromium.launch({
+      headless: true,
+      proxy: process.env.HTTP_PROXY ? { server: process.env.HTTP_PROXY } : undefined
+    })
     const users = perOrganisation
-      ? await usersForAllocations(accounts, mix, { year, iterationCount, jitter })
-      : await usersForSharedAccounts(accounts, { year, iterationCount, jitter })
+      ? await usersForAllocations(accounts, mix, { year, iterationCount })
+      : await usersForSharedAccounts(accounts, { year, iterationCount })
     organisationCount = new Set(users.map((user) => user.organisationId)).size
 
-    await signInUsers(browser, users, url)
     const start = await runnerSnapshot()
-    const perUser = await Promise.all(users.map((user) => runUser(browser, user, url, iterationCount, contextMode)))
+    stages = await runPlan(plan, browserDispatcher(users, async (user, stage, iteration) => {
+      try {
+        used.add(user.index)
+        await runIteration(browser, user, url, stage, iteration, contextMode, rows)
+      } catch (error) {
+        console.error(`[${stage} user ${user.index}] ${error.message}`)
+        throw error
+      }
+    }))
+    await writePlan(RESULTS_DIR, stages)
     capacity = runnerCapacity(start, await runnerSnapshot())
     console.log(capacityLabel(capacity))
-    rows = perUser.flat()
   } finally {
-    await browser.close().catch(() => {})
+    await browser?.close().catch(() => {})
     if (seeded) {
       const restored = await restoreLocalPrns(snapshotPath)
       console.log(`LOCAL: generated notes deleted and ${restored} existing notes restored`)
@@ -353,8 +349,10 @@ async function main() {
     complianceSchemeUsers: mix.complianceSchemeUserCount,
     contextMode,
     capacity,
-    iterations: iterationCount,
+    planned,
+    stages,
     organisations: organisationCount,
+    slotsUsed: used.size,
     p95Thresholds
   }
 
@@ -364,7 +362,7 @@ async function main() {
   console.log('\nStep                                   Account  Timed  Failed  Skipped   P50    P95    Max')
   for (const entry of summary) {
     console.log(
-      `${entry.step.padEnd(38)} ${entry.accountType.padEnd(7)} ${String(entry.count).padStart(5)} ${String(entry.failed).padStart(7)} ${String(entry.skipped).padStart(8)} ${String(entry.p50 ?? '—').padStart(6)} ${String(entry.p95 ?? '—').padStart(6)} ${String(entry.max ?? '—').padStart(6)}`
+      `${entry.stage.padEnd(8)} ${entry.step.padEnd(38)} ${entry.accountType.padEnd(7)} ${String(entry.count).padStart(5)} ${String(entry.failed).padStart(7)} ${String(entry.skipped).padStart(8)} ${String(entry.p50 ?? '—').padStart(6)} ${String(entry.p95 ?? '—').padStart(6)} ${String(entry.max ?? '—').padStart(6)}`
     )
   }
 
@@ -372,9 +370,9 @@ async function main() {
   const downloads = downloadStepNames(journeys)
   const limitFor = (entry) => thresholdFor(entry.step, p95Thresholds, downloads)
   const slowSteps = summary.filter((entry) => entry.p95 != null && entry.p95 > limitFor(entry))
-  for (const entry of failedSteps) console.error(`FAILED: ${entry.accountType} ${entry.step} failed ${entry.failed} time(s)`)
-  for (const entry of slowSteps) console.error(`P95 BREACH: ${entry.accountType} ${entry.step} P95 ${entry.p95} ms > ${limitFor(entry)} ms`)
-  if (failedSteps.length > 0 || slowSteps.length > 0) {
+  for (const entry of failedSteps) console.error(`FAILED: ${entry.stage} ${entry.accountType} ${entry.step} failed ${entry.failed} time(s)`)
+  for (const entry of slowSteps) console.error(`P95 BREACH: ${entry.stage} ${entry.accountType} ${entry.step} P95 ${entry.p95} ms > ${limitFor(entry)} ms`)
+  if (stages.some(stage => stage.missed || stage.failed) || failedSteps.length > 0 || slowSteps.length > 0) {
     process.exitCode = 1
   }
 }

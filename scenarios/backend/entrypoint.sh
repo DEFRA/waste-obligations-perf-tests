@@ -1,6 +1,8 @@
 #!/bin/sh
 
-if [ -f "./env.sh" ]; then
+if [ -n "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
+  echo "Using root group configuration"
+elif [ -f "./env.sh" ]; then
   echo "env.sh file found"
   . ./env.sh
 else

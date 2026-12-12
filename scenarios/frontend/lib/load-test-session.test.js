@@ -3,94 +3,8 @@ import test from 'node:test'
 
 import {
   initialiseLoadTestSession,
-  loadTestUserIterations,
-  loadTestUserMix,
-  loadTestUserStartJitterMilliseconds
+  loadTestUserMix
 } from './load-test-session.js'
-
-function withIterationCount(value, action) {
-  const previous = process.env.LOAD_TEST_USER_ITERATIONS
-
-  try {
-    if (value === undefined) {
-      delete process.env.LOAD_TEST_USER_ITERATIONS
-    } else {
-      process.env.LOAD_TEST_USER_ITERATIONS = value
-    }
-    action()
-  } finally {
-    if (previous === undefined) {
-      delete process.env.LOAD_TEST_USER_ITERATIONS
-    } else {
-      process.env.LOAD_TEST_USER_ITERATIONS = previous
-    }
-  }
-}
-
-test('loadTestUserIterations defaults to one', () => {
-  withIterationCount(undefined, () => {
-    assert.equal(loadTestUserIterations(), 1)
-  })
-})
-
-test('loadTestUserIterations accepts a positive whole number', () => {
-  withIterationCount('3', () => {
-    assert.equal(loadTestUserIterations(), 3)
-  })
-})
-
-test('loadTestUserIterations rejects invalid values', () => {
-  for (const value of ['0', '-1', '1.5', 'invalid']) {
-    withIterationCount(value, () => {
-      assert.throws(
-        () => loadTestUserIterations(),
-        /LOAD_TEST_USER_ITERATIONS must be a positive integer/
-      )
-    })
-  }
-})
-
-function withStartJitter(value, action) {
-  const previous = process.env.LOAD_TEST_USER_START_JITTER_MS
-
-  try {
-    if (value === undefined) {
-      delete process.env.LOAD_TEST_USER_START_JITTER_MS
-    } else {
-      process.env.LOAD_TEST_USER_START_JITTER_MS = value
-    }
-    action()
-  } finally {
-    if (previous === undefined) {
-      delete process.env.LOAD_TEST_USER_START_JITTER_MS
-    } else {
-      process.env.LOAD_TEST_USER_START_JITTER_MS = previous
-    }
-  }
-}
-
-test('loadTestUserStartJitterMilliseconds defaults to zero', () => {
-  withStartJitter(undefined, () => {
-    assert.equal(loadTestUserStartJitterMilliseconds(), 0)
-  })
-})
-
-test('loadTestUserStartJitterMilliseconds accepts milliseconds', () => {
-  withStartJitter('30000', () => {
-    assert.equal(loadTestUserStartJitterMilliseconds(), 30000)
-  })
-})
-
-test('loadTestUserStartJitterMilliseconds rejects invalid values', () => {
-  for (const value of ['-1', '1.5', 'invalid', '2147483648']) {
-    withStartJitter(value, () => {
-      assert.throws(
-        () => loadTestUserStartJitterMilliseconds(),
-        /LOAD_TEST_USER_START_JITTER_MS must be an integer/
-      )
-    })
-  }
-})
 
 function withEnvironment(values, action) {
   const previous = Object.fromEntries(Object.keys(values).map((name) => [name, process.env[name]]))
@@ -134,19 +48,6 @@ test('loadTestUserMix names the variable it rejects', () => {
     assert.throws(
       () => loadTestUserMix({ countVariable: 'LOAD_TEST_PRN_USER_COUNT' }),
       /LOAD_TEST_PRN_USER_COUNT must be a positive integer/
-    )
-  })
-})
-
-test('loadTestUserIterations reads the named variable and ignores the shared one', () => {
-  withEnvironment({ LOAD_TEST_USER_ITERATIONS: '25', LOAD_TEST_PRN_USER_ITERATIONS: undefined }, () => {
-    assert.equal(loadTestUserIterations({ variable: 'LOAD_TEST_PRN_USER_ITERATIONS' }), 1)
-    assert.equal(loadTestUserIterations(), 25)
-  })
-  withEnvironment({ LOAD_TEST_PRN_USER_ITERATIONS: '1.5' }, () => {
-    assert.throws(
-      () => loadTestUserIterations({ variable: 'LOAD_TEST_PRN_USER_ITERATIONS' }),
-      /LOAD_TEST_PRN_USER_ITERATIONS must be a positive integer/
     )
   })
 })
