@@ -344,6 +344,14 @@ cat >"$UNIFIED_RESULTS/index.html" <<HTML
 <h1>waste-obligations perf results</h1>
 <p class="meta">Run at ${NOW_UTC} · ENVIRONMENT=${ENV_LABEL} · PROFILE=${PROFILE}</p>
 <p class="meta">${runner_label}</p>
+<p>
+$(if [ -f "$UNIFIED_RESULTS/runner-capacity.json" ]; then
+  echo '<a href="runner-capacity.json" download>Download runner stats for the whole profile (JSON)</a>'
+fi)
+$(if [ -f "$UNIFIED_RESULTS/frontend/prn-obligations-load/load-test-results.json" ]; then
+  echo ' · <a href="frontend/prn-obligations-load/load-test-results.json" download>Download PRN journey stats and timings (JSON)</a>'
+fi)
+</p>
 $(if [ "$PROFILE" = "unsubmitted-journey" ]; then
   api_status=pass
   [ "$api_exit" -ne 0 ] && api_status=fail
@@ -385,10 +393,14 @@ if [ "$CI" = "true" ]; then
       if [ -n "$S3_ENDPOINT" ]; then
         ENDPOINT_ARG="--endpoint-url=$S3_ENDPOINT"
       fi
-      aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive
+      if ! aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive; then
+        echo "Results upload failed. Local reports are in $UNIFIED_RESULTS" >&2
+        exit 1
+      fi
       echo "Results published to $RESULTS_OUTPUT_S3_PATH"
     else
-      echo "aws CLI not available, skipping S3 upload"
+      echo "Results upload failed because the AWS CLI is unavailable" >&2
+      exit 1
     fi
   else
     echo "RESULTS_OUTPUT_S3_PATH not set, skipping S3 upload"

@@ -280,7 +280,8 @@ async function writeReport(summary, meta) {
 <style>body{font-family:system-ui,sans-serif;margin:0;padding:24px}table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}th{background:#f3f3f3}</style></head>
 <body><h1>Accept &amp; Reject PRNs and Manage Obligations: browser load test</h1>
 <p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.users} users (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} organisation(s) · ${meta.iterations} iteration(s) each · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
-<p>Browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
+<p><a href="load-test-results.json" download>Download PRN journey stats and timings (JSON)</a></p>
+<p>Journey loop · browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
 <p>Session checks run once after the measured load. Their timings are single samples.</p>
 <p>TTFB measures the final navigation request to first byte. Step P95 includes browser actions and page readiness. Only step P95 determines the timing result.</p>
 <table><thead><tr><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Result</th></tr></thead>
@@ -358,6 +359,7 @@ async function main() {
     contextMode,
     capacity,
     iterations: iterationCount,
+    userStartJitterMilliseconds: jitter,
     organisations: organisationCount,
     p95Thresholds
   }

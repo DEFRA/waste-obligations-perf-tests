@@ -292,11 +292,11 @@ cache. A failed journey discards that context. Each user still gets a separate
 session and runs the same steps, including CSV downloads.
 
 Compare runs with the same context mode, user mix, data and runner resources.
-The HTML and JSON reports include the CPU and memory limits visible to the
-runner and the number of CPU quota periods throttled during the journey loop,
-including start jitter. These are cgroup v2 counters. Missing or unlimited
-values appear as unknown. A throttled period indicates that the runner hit its
-CPU quota at least once in that period. It does not measure time lost.
+Use **Download PRN journey stats and timings** in the browser report or
+the main report. The JSON includes the user count, iterations, jitter,
+context mode, per-step results and `meta.capacity` for the journey loop.
+The [main report](../../README.md#comparing-runs) also offers runner stats
+for the entire profile, including setup and any Lighthouse audits.
 
 Step P95 covers the action through to page readiness. TTFB P95 uses the
 final successful navigation request only. It excludes earlier redirects,

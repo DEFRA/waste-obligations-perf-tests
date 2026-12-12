@@ -152,8 +152,8 @@ export async function writeLoadTestIndex(parentResultsDir, loadTestResultsDir, {
     if (!byStep[step]) byStep[step] = { pass: [], fail: 0, ttfbs: [], dcls: [] }
     if (passed) {
       byStep[step].pass.push(elapsed)
-      if (ttfb != null) byStep[step].ttfbs.push(ttfb)
-      if (dcl != null) byStep[step].dcls.push(dcl)
+      if (Number.isFinite(ttfb) && ttfb >= 0) byStep[step].ttfbs.push(ttfb)
+      if (Number.isFinite(dcl) && dcl >= 0) byStep[step].dcls.push(dcl)
     } else {
       byStep[step].fail++
     }
@@ -196,7 +196,7 @@ ${fatalUsers.map((u) => `    <tr><td>${u.userIndex}</td><td>${escHtml(u.fatalErr
     console.error('[report-index] writeLoadTestIndex: no load-test-*.json found — raw JSON link will be omitted')
   }
   const loadTestSubdir = path.basename(loadTestResultsDir)
-  const jsonLink = jsonFile ? ` · <a href="${escHtml(loadTestSubdir)}/${escHtml(jsonFile)}">raw JSON</a>` : ''
+  const jsonLink = jsonFile ? ` · <a href="${escHtml(loadTestSubdir)}/${escHtml(jsonFile)}" download>Download browser timings (JSON)</a>` : ''
 
   const now = new Date(runAt).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
   const env = process.env.ENVIRONMENT ?? '(unset)'
