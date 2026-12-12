@@ -9,6 +9,11 @@
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { dirname } from 'node:path'
+
+// Recovery data must survive report cleanup and never enter the S3 upload.
+export const snapshotPath = fileURLToPath(new URL('../.local-prn-recovery/snapshot.json', import.meta.url))
 
 const CONTAINER = process.env.LOCAL_SQL_CONTAINER ?? 'epr-local-environment-sqledge-1'
 const DATABASE = 'EprPrnBackend'
@@ -44,11 +49,11 @@ function sql(statement) {
       'exec', '-i', CONTAINER, 'sh', '-c',
       `/opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ${DATABASE} -h -1 -W -s "|" -i /dev/stdin`
     ],
-    { input: `SET NOCOUNT ON;\n${statement}\nGO\n`, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+    { input: `SET NOCOUNT ON;\n${statement}\nGO\n`, encoding: 'utf8', timeout: 30000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 }
   )
 
   if (result.status !== 0) {
-    throw new Error(`sqlcmd failed in ${CONTAINER}: ${(result.stderr || result.stdout).trim().slice(0, 500)}`)
+    throw new Error(`sqlcmd failed in ${CONTAINER}: ${(result.stderr || result.stdout || result.error?.message || 'unknown error').trim().slice(0, 500)}`)
   }
 
   return result.stdout.trim()
@@ -122,12 +127,19 @@ FROM n;`)
  * December waste), all awaiting acceptance for `year`.
  */
 export async function prepareLocalPrns(accounts, { count, year, snapshotPath }) {
+  await fs.mkdir(dirname(snapshotPath), { recursive: true, mode: 0o700 })
+  if (await fs.stat(snapshotPath).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+    return null
+  })) throw new Error('Restore the pending LOCAL PRN snapshot before seeding: ' + snapshotPath)
   const organisationIds = accounts.map((account) => account.organisationId)
   const ids = organisationIds.map((id) => `'${guid(id)}'`).join(',')
 
   deleteGenerated(organisationIds)
 
   const snapshot = {
+    container: CONTAINER,
+    runId: process.env.EPR_LOAD_TEST_RUN_ID,
     organisationIds,
     prns: readRows(
       `SELECT Id, PrnStatusId, StatusUpdatedOn, ObligationYear, LastUpdatedBy, LastUpdatedDate
@@ -136,7 +148,7 @@ FROM Prn WHERE OrganisationId IN (${ids}) ORDER BY Id;`,
     ),
     lastStatusHistoryId: Number(sql('SELECT COALESCE(MAX(Id), 0) FROM PrnStatusHistory;').trim())
   }
-  await fs.writeFile(snapshotPath, JSON.stringify(snapshot, null, 2))
+  await fs.writeFile(snapshotPath, JSON.stringify(snapshot, null, 2), { flag: 'wx', mode: 0o600 })
 
   try {
     for (const [index, account] of accounts.entries()) {
@@ -172,5 +184,17 @@ DELETE h FROM PrnStatusHistory h JOIN Prn p ON p.Id = h.PrnIdFk
 ${updates.join('\n')}
 COMMIT;`)
 
+  await fs.unlink(snapshotPath)
   return snapshot.prns.length
+}
+
+// Called only after the run supervisor has reaped the group. Never replay
+// a snapshot belonging to another run or database.
+export async function recoverGroupSnapshot() {
+  if (!localPrnDataEnabled() || !process.env.EPR_LOAD_TEST_RUN_ID) return
+  const snapshot = JSON.parse(await fs.readFile(snapshotPath, 'utf8'))
+  if (snapshot.runId !== process.env.EPR_LOAD_TEST_RUN_ID || snapshot.container !== CONTAINER) {
+    throw new Error('Pending LOCAL PRN snapshot belongs to a different run or database')
+  }
+  await restoreLocalPrns(snapshotPath)
 }

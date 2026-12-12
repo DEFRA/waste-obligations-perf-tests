@@ -122,6 +122,11 @@ REPO_LOCATION=$(cd "$(dirname "$0")" && pwd)
 RESULTS_DIR="${LOAD_TEST_MEMBER_RESULTS:-${REPO_LOCATION}/results}"
 
 cd "$REPO_LOCATION" || exit 1
+# Preserve snapshots created by earlier runner versions.
+if [ -n "$(find "$REPO_LOCATION/results" -name local-prn-snapshot.json -print -quit 2>/dev/null)" ]; then
+  echo "Archive any previous LOCAL PRN snapshot before clearing frontend results" >&2
+  exit 1
+fi
 # A standalone browser run must never append to a previous profile's index.
 if [ -z "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
   mkdir -p "$REPO_LOCATION/results" || exit 1

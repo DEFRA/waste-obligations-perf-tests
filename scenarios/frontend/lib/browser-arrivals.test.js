@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import { browserDispatcher, browserRotation } from './browser-arrivals.js'
 import { runJourney } from './prn-journey-runner.js'
-import { pauseBetweenSteps } from '../tests/csoc-load-test.js'
+import { pauseBetweenSteps, stageExceedsThreshold } from '../tests/csoc-load-test.js'
 import { noteBudgets, summarise } from '../tests/prn-obligations-load-test.js'
 
 const users = Array.from({ length: 40 }, (_, index) => ({
@@ -60,4 +60,14 @@ test('combined polling keeps its own pace while scheduled CSoC pauses', async ()
   await pauseBetweenSteps('browser-load', pause)
   await pauseBetweenSteps('all', pause)
   assert.equal(count, 2)
+})
+
+test('CSoC journey thresholds use the sum of measured steps in each stage', () => {
+  const timing = (stage, elapsed) => ({ stage, elapsed, journeyIndex: 1, passed: true })
+  const users = [{ accountType: 'cso', timings: [
+    timing('light', 100), timing('light', 200), timing('heavy', 210), timing('heavy', 200)
+  ] }]
+  const limits = { dp: 400, cso: 400 }
+  assert.equal(stageExceedsThreshold(users, 'light', limits), false)
+  assert.equal(stageExceedsThreshold(users, 'heavy', limits), true)
 })

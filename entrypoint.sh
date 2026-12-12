@@ -98,6 +98,12 @@ cleanup_load_test_run() {
       node "$REPO_LOCATION/lib/owned-workload.mjs" stop "$owned_group_file" "$EPR_LOAD_TEST_RUN_ID" || owned_cleanup_failed=1
     fi
   done
+  if [ "$owned_cleanup_failed" -eq 0 ] && [ "$PROFILE" = group ] && [ "${ENVIRONMENT:-}" = local ] &&
+     [ -n "${frontend_group_file:-}" ] && [ -f "$REPO_LOCATION/scenarios/frontend/.local-prn-recovery/snapshot.json" ]; then
+    node --input-type=module -e 'import { pathToFileURL } from "node:url"
+      const { recoverGroupSnapshot } = await import(pathToFileURL(process.argv[1]))
+      await recoverGroupSnapshot()' "$REPO_LOCATION/scenarios/frontend/lib/local-prn-data.js" || owned_cleanup_failed=1
+  fi
   if [ "$owned_cleanup_failed" -ne 0 ]; then
     if [ -n "${LOAD_TEST_RUN_LEASE_HEARTBEAT_PID:-}" ]; then
       kill "$LOAD_TEST_RUN_LEASE_HEARTBEAT_PID" 2>/dev/null || true
@@ -127,6 +133,10 @@ load_test_lease_acquired=true
 
 # Compose mounts this directory. Clear old contents without removing the mount.
 mkdir -p "$REPO_LOCATION/results" || exit 1
+if [ -n "$(find "$REPO_LOCATION/results" -name local-prn-snapshot.json -print -quit)" ]; then
+  echo "Archive any previous LOCAL PRN snapshot before clearing results" >&2
+  exit 1
+fi
 find "$REPO_LOCATION/results" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || exit 1
 
 case "$PROFILE" in

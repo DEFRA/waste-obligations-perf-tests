@@ -320,3 +320,14 @@ floor causes a non-zero exit code so CDP Portal surfaces the regression.
 
 The pipeline builds the root Dockerfile. Use the CDP Portal **Profile** field
 to select a workload from the table above.
+
+### Interrupted LOCAL runs
+
+The frontend keeps its pending database snapshot under
+`scenarios/frontend/.local-prn-recovery/snapshot.json`, outside report output.
+Successful restoration removes it. A group waits for child cleanup and the
+root runner retries a pending restoration for that run after the supervisor
+has stopped the processes. A failed restore retains the snapshot and prevents
+a new seed. Check that the database and run match before manually recovering.
+Older releases left `local-prn-snapshot.json` inside reports. Archive any
+such snapshot before starting a new run.

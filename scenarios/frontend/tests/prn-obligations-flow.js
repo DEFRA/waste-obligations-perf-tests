@@ -16,7 +16,7 @@ import { frontendResults, auditProfiles, baseUrl, lighthouseDebugPort, obligatio
 import { signInAt } from '../lib/auth.js'
 import { journeys, journeyContext, signInTarget } from '../lib/prn-obligations-steps.js'
 import { PrnPool } from '../lib/prn-pool.js'
-import { localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
+import { snapshotPath, localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
 import { writeIndex } from '../lib/report-index.js'
 
 const RESULTS_DIR = path.resolve(frontendResults(), 'prn-obligations-lighthouse')
@@ -131,7 +131,6 @@ async function main() {
   const year = obligationYear()
   const accounts = configuredAccounts()
   const proxy = process.env.HTTP_PROXY ? { server: process.env.HTTP_PROXY } : undefined
-  const snapshotPath = path.join(RESULTS_DIR, 'local-prn-snapshot.json')
 
   await fs.rm(RESULTS_DIR, { recursive: true, force: true })
   await fs.mkdir(RESULTS_DIR, { recursive: true })

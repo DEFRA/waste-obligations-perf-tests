@@ -30,7 +30,7 @@ import { browserContextMode, browserSession } from '../lib/browser-session.js'
 import { runnerSnapshot, runnerCapacity, capacityLabel } from '../lib/runner-capacity.js'
 import { PrnPool } from '../lib/prn-pool.js'
 import { downloadStepNames, stepP95Thresholds, thresholdFor } from '../lib/step-thresholds.js'
-import { localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
+import { snapshotPath, localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
 import {
   initialiseLoadTestSession,
   loadTestSessionHeaders,
@@ -276,7 +276,6 @@ async function main() {
   const accounts = accountsForMix(mix)
   // LOCAL has no load-test allocations: its PRNs live in the real PRN database.
   const perOrganisation = process.env.ENVIRONMENT !== 'local'
-  const snapshotPath = path.join(RESULTS_DIR, 'local-prn-snapshot.json')
   const startedAt = new Date().toISOString()
 
   await fs.rm(RESULTS_DIR, { recursive: true, force: true })

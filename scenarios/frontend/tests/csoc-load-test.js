@@ -217,6 +217,15 @@ function checkJourneyTotalP95Thresholds(users, journeyIdField, thresholds) {
   return anyExceeded
 }
 
+export function stageExceedsThreshold(users, stage, thresholds) {
+  const stageUsers = users.map(user => ({
+    accountType: user.accountType,
+    timings: user.timings.filter(t => t.stage === stage)
+  }))
+  console.log(`Journey timing gates for ${stage}`)
+  return checkJourneyTotalP95Thresholds(stageUsers, 'journeyIndex', thresholds)
+}
+
 async function authenticate(browser, url, credentials) {
   let authCtx
   try {
@@ -585,13 +594,8 @@ async function main() {
         process.exitCode = 1
       }
       for (const row of stats) {
-        const stageUsers = users.map(user => ({
-          accountType: user.accountType,
-          timings: user.timings.filter(t => t.stage === row.name)
-        }))
-        console.log(`Journey timing gates for ${row.name}`)
-        if (checkJourneyTotalP95Thresholds(stageUsers, 'journeyIndex', journeyP95Thresholds)) process.exitCode = 1
-      }
+        if (stageExceedsThreshold(users, row.name, journeyP95Thresholds)) process.exitCode = 1
+    }
 
       jsonPayload = {
         runAt,
