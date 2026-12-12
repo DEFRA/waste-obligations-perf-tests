@@ -25,6 +25,8 @@ import { baseUrl, obligationYear } from '../lib/config.js'
 import { signInAt } from '../lib/auth.js'
 import { journeys, journeyContext, signInTarget } from '../lib/prn-obligations-steps.js'
 import { runJourney } from '../lib/prn-journey-runner.js'
+import { browserContextMode, runBrowserJourneys } from '../lib/prn-browser-session.js'
+import { runnerSnapshot, runnerCapacity, capacityLabel } from '../lib/runner-capacity.js'
 import { PrnPool } from '../lib/prn-pool.js'
 import { downloadStepNames, stepP95Thresholds, thresholdFor } from '../lib/step-thresholds.js'
 import { localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
@@ -188,42 +190,26 @@ async function signInUsers(browser, users, url) {
   await Promise.all(Array.from({ length: Math.min(SIGN_IN_CONCURRENCY, users.length) }, worker))
 }
 
-async function runUser(browser, user, url, iterationCount) {
-  const rows = []
-
+async function runUser(browser, user, url, iterationCount, mode) {
   if (user.startDelayMilliseconds > 0) {
     await delay(user.startDelayMilliseconds)
   }
-
-  for (let iteration = 1; iteration <= iterationCount; iteration++) {
-    for (const journey of journeys) {
-      // A fresh context per journey from the user's own session, as the CSoC
-      // load test uses one per iteration.
-      const context = await browser.newContext({
-        storageState: user.storageState,
-        baseURL: url,
-        ignoreHTTPSErrors: true,
-        viewport: { width: 1280, height: 720 },
-        extraHTTPHeaders: user.headers
-      })
-
-      try {
-        const page = await context.newPage()
-        const ctx = journeyContext(user.account.journey, user.organisationId, user.pool)
-        const journeyRows = await runJourney(page, journey, ctx)
-
-        for (const row of journeyRows) {
-          rows.push({ user: user.index, accountType: user.account.type, iteration, ...row })
-          const outcome = row.skipped ? `SKIPPED (${row.skipped})` : row.passed ? `${row.elapsed}ms ✓` : `FAILED — ${row.error}`
-          console.log(`[user ${user.index} (${user.account.type}) iteration ${iteration}/${iterationCount}] ${row.step} ${outcome}`)
-        }
-      } finally {
-        await context.close().catch(() => {})
-      }
-    }
+  const options = {
+    storageState: user.storageState,
+    baseURL: url,
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1280, height: 720 },
+    extraHTTPHeaders: user.headers
   }
-
-  return rows
+  return runBrowserJourneys(browser, options, mode, iterationCount, journeys, async (page, journey, iteration) => {
+    const ctx = journeyContext(user.account.journey, user.organisationId, user.pool)
+    const rows = await runJourney(page, journey, ctx)
+    return rows.map(row => {
+      const outcome = row.skipped ? `SKIPPED (${row.skipped})` : row.passed ? `${row.elapsed}ms ✓` : `FAILED — ${row.error}`
+      console.log(`[user ${user.index} (${user.account.type}) iteration ${iteration}/${iterationCount}] ${row.step} ${outcome}`)
+      return { user: user.index, accountType: user.account.type, iteration, ...row }
+    })
+  })
 }
 
 function percentile(sorted, p) {
@@ -241,6 +227,7 @@ export function summarise(rows) {
       journey: row.journey,
       step: row.step,
       timings: [],
+      firstBytes: [],
       failed: 0,
       skipped: 0,
       skipReason: null
@@ -252,11 +239,12 @@ export function summarise(rows) {
       entry.failed++
     } else {
       entry.timings.push(row.elapsed)
+      if (Number.isFinite(row.ttfb) && row.ttfb >= 0) entry.firstBytes.push(row.ttfb)
     }
     byStep.set(key, entry)
   }
 
-  return [...byStep.values()].map(({ timings, ...entry }) => {
+  return [...byStep.values()].map(({ timings, firstBytes, ...entry }) => {
     const sorted = [...timings].sort((a, b) => a - b)
     return {
       ...entry,
@@ -264,6 +252,7 @@ export function summarise(rows) {
       min: sorted[0] ?? null,
       p50: percentile(sorted, 50),
       p95: percentile(sorted, 95),
+      ttfbP95: percentile(firstBytes.sort((a, b) => a - b), 95),
       p99: percentile(sorted, 99),
       max: sorted.at(-1) ?? null
     }
@@ -281,7 +270,7 @@ async function writeReport(summary, meta) {
     .map((entry) => {
       const limit = thresholdFor(entry.step, meta.p95Thresholds, downloads)
       const status = entry.failed > 0 ? 'FAIL' : entry.skipped > 0 && entry.count === 0 ? 'SKIPPED' : entry.p95 > limit ? 'FAIL (P95)' : 'PASS'
-      return `<tr>${cell(entry.accountType)}${cell(entry.journey)}${cell(entry.step)}${cell(entry.count)}${cell(entry.failed)}${cell(entry.skipped ? `${entry.skipped}: ${entry.skipReason}` : 0)}${cell(entry.p50)}${cell(entry.p95)}${cell(entry.p99)}${cell(entry.max)}${cell(status)}</tr>`
+      return `<tr>${cell(entry.accountType)}${cell(entry.journey)}${cell(entry.step)}${cell(entry.count)}${cell(entry.failed)}${cell(entry.skipped ? `${entry.skipped}: ${entry.skipReason}` : 0)}${cell(entry.p50)}${cell(entry.p95)}${cell(entry.p99)}${cell(entry.max)}${cell(entry.ttfbP95)}${cell(status)}</tr>`
     })
     .join('\n')
 
@@ -289,7 +278,9 @@ async function writeReport(summary, meta) {
 <style>body{font-family:system-ui,sans-serif;margin:0;padding:24px}table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}th{background:#f3f3f3}</style></head>
 <body><h1>Accept &amp; Reject PRNs and Manage Obligations: browser load test</h1>
 <p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.users} users (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} organisation(s) · ${meta.iterations} iteration(s) each · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
-<table><thead><tr><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>Result</th></tr></thead>
+<p>Browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
+<p>TTFB measures the final navigation request to first byte. Step P95 includes browser actions and page readiness. Only step P95 determines the timing result.</p>
+<table><thead><tr><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Result</th></tr></thead>
 <tbody>${rows}</tbody></table></body></html>`
 
   await fs.writeFile(path.join(RESULTS_DIR, 'index.html'), html)
@@ -300,6 +291,7 @@ async function main() {
   const year = obligationYear()
   // Its own user count and iterations: the shared LOAD_TEST_USER_* values are
   // sized for the CSoC test's paced run, far beyond the notes this test has.
+  const contextMode = browserContextMode()
   const mix = loadTestUserMix({ countVariable: 'LOAD_TEST_PRN_USER_COUNT' })
   const iterationCount = loadTestUserIterations({ variable: 'LOAD_TEST_PRN_USER_ITERATIONS' })
   const jitter = loadTestUserStartJitterMilliseconds()
@@ -328,6 +320,7 @@ async function main() {
   })
   let rows = []
   let organisationCount = 0
+  let capacity
 
   try {
     const users = perOrganisation
@@ -336,7 +329,10 @@ async function main() {
     organisationCount = new Set(users.map((user) => user.organisationId)).size
 
     await signInUsers(browser, users, url)
-    const perUser = await Promise.all(users.map((user) => runUser(browser, user, url, iterationCount)))
+    const start = await runnerSnapshot()
+    const perUser = await Promise.all(users.map((user) => runUser(browser, user, url, iterationCount, contextMode)))
+    capacity = runnerCapacity(start, await runnerSnapshot())
+    console.log(capacityLabel(capacity))
     rows = perUser.flat()
   } finally {
     await browser.close().catch(() => {})
@@ -355,6 +351,8 @@ async function main() {
     users: mix.directProducerUserCount + mix.complianceSchemeUserCount,
     directProducerUsers: mix.directProducerUserCount,
     complianceSchemeUsers: mix.complianceSchemeUserCount,
+    contextMode,
+    capacity,
     iterations: iterationCount,
     organisations: organisationCount,
     p95Thresholds
