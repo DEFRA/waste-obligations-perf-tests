@@ -124,7 +124,8 @@ RESULTS_DIR="${LOAD_TEST_MEMBER_RESULTS:-${REPO_LOCATION}/results}"
 cd "$REPO_LOCATION" || exit 1
 # A standalone browser run must never append to a previous profile's index.
 if [ -z "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
-  rm -rf "$REPO_LOCATION/results" || exit 1
+  mkdir -p "$REPO_LOCATION/results" || exit 1
+  find "$REPO_LOCATION/results" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || exit 1
 fi
 mkdir -p "$RESULTS_DIR" || exit 1
 

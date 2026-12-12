@@ -89,7 +89,7 @@ function findAllocations(response, userId, expectedCount) {
 
 // `mix` lets a load test allocate its own user mix (the PRN test's
 // LOAD_TEST_PRN_USER_COUNT) instead of the CSoC test's.
-export async function initialiseLoadTestSession({ mix = loadTestUserMix() } = {}) {
+export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signal } = {}) {
   const runId = loadTestRunId()
   const {
     complianceSchemeUserCount,
@@ -109,6 +109,7 @@ export async function initialiseLoadTestSession({ mix = loadTestUserMix() } = {}
     }
   }
   const response = await fetch(`${loadTestStubBaseUrl()}${loadTestSessionPath}`, {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
