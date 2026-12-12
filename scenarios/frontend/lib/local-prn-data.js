@@ -193,7 +193,8 @@ COMMIT;`)
 export async function recoverGroupSnapshot(path = snapshotPath) {
   if (!localPrnDataEnabled() || !process.env.EPR_LOAD_TEST_RUN_ID) return
   const { groupMembers } = await import('../../../lib/profile-group.mjs')
-  if (!groupMembers(process.env.LOAD_TEST_PROFILES).includes('prn-obligations-browser-load')) return
+  const members = groupMembers(process.env.LOAD_TEST_PROFILES)
+  if (!members.includes('prn-obligations-browser-load') && !members.includes('prn-obligations-lighthouse')) return
   const snapshot = JSON.parse(await fs.readFile(path, 'utf8'))
   if (snapshot.runId !== process.env.EPR_LOAD_TEST_RUN_ID) return
   if (snapshot.container !== CONTAINER) throw new Error('Pending LOCAL PRN snapshot belongs to a different database')

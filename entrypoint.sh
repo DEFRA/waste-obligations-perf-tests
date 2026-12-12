@@ -6,6 +6,11 @@
 # shot.
 
 REPO_LOCATION=$(cd "$(dirname "$0")" && pwd)
+if [ -d "$REPO_LOCATION/scenarios/frontend/results" ] &&
+   [ -n "$(find "$REPO_LOCATION/scenarios/frontend/results" -name local-prn-snapshot.json -print -quit)" ]; then
+  echo "Archive the previous LOCAL PRN snapshot before collecting frontend results" >&2
+  exit 1
+fi
 LOAD_TEST_TASK_STARTED_AT=$(node -e 'console.log(Date.now())')
 LOAD_TEST_RUN_LEASE_LIB="${REPO_LOCATION}/lib/load-test-run-lease.sh"
 if [ -n "${COMPOSE_TEST_SCENARIO:-}" ]; then export TEST_SCENARIO="$COMPOSE_TEST_SCENARIO"; fi
@@ -421,7 +426,7 @@ if [ "$CI" = "true" ]; then
       if [ -n "$S3_ENDPOINT" ]; then
         ENDPOINT_ARG="--endpoint-url=$S3_ENDPOINT"
       fi
-      aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive
+      aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive --exclude '*local-prn-snapshot.json'
       echo "Results published to $RESULTS_OUTPUT_S3_PATH"
     else
       echo "aws CLI not available, skipping S3 upload"
