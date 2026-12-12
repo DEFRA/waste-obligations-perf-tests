@@ -1,18 +1,19 @@
 # waste-obligations-perf-tests — Frontend browser tests
 
-Lighthouse performance audits and browser load tests for the CSOC submission
-flows. Sits alongside the K6 API tests at `../backend/`.
+The browser tests cover certificates and statements of compliance (CSoC),
+PRNs and obligations. Run them through the [root entrypoint](../../README.md)
+so the workloads share one run lease.
 
-`PROFILE` selects what this frontend entrypoint runs:
-
-| `PROFILE` | Runs |
+| Root profile | Browser work |
 | --- | --- |
-| `all` (default) | Lighthouse for each account type in the mix, then browser load |
-| `lighthouse` | Direct Producer and CSO Lighthouse audits only |
-| `browser-load` | Stub-initialised browser load test only |
-
-The root repository entrypoint also accepts `PROFILE=k6`; it does not invoke
-this frontend entrypoint for that profile.
+| `all` | After k6, run CSoC Lighthouse audits then scheduled CSoC journeys |
+| `lighthouse` | CSoC audits only |
+| `browser-load` | Scheduled CSoC submissions and cancellations |
+| `prn-obligations` | PRN and obligations audits then scheduled iterations |
+| `prn-obligations-lighthouse` | PRN and obligations audits only |
+| `prn-obligations-browser-load` | Scheduled sets of PRN and obligations journeys |
+| `group` | Run both browser loads concurrently with `LOAD_TEST_PROFILES=browser-load,prn-obligations-browser-load` |
+| `unsubmitted-journey` | Polling and submit/cancel cycles with their own eligibility and timing rules |
 
 ## What it audits
 
@@ -50,32 +51,64 @@ scenarios/frontend/
 Per-step output: `results/<step>/report.html` + `report.json`. Top-level
 `results/index.html` aggregates scores across all steps.
 
-## Local run (host Node)
+## Local runs
 
-1. Install Node 24.22.1+ and `npm ci` (downloads Chromium via Playwright).
-2. Copy `env.sh.template` → `env.sh`, fill the credentials for the account
-   types selected by the profile.
-3. Run the desired profile:
-   ```sh
-   PROFILE=browser-load ./entrypoint.sh
-   ```
+Use the [root instructions](../../README.md) to configure the target, credentials
+and stub. With host Node, install the frontend dependencies using `npm ci` in
+this directory. For Docker, build from the repository root so the image
+includes the shared scheduler and run lease helpers. Build the frontend-only
+image from that same root with `docker build -f scenarios/frontend/Dockerfile .`. Keep profile selection
+in the root configuration. A separate frontend `env.sh` can override values
+passed by the root runner.
 
-Use `PROFILE=lighthouse` or `PROFILE=all` when appropriate. The aggregated
-`results/index.html` opens in the browser when `CI=false`.
+## Scheduling browser journeys
 
-## Local run (Docker)
+Set one rate and duration to repeat a known load, or supply a series of
+stages in one run. The number of available users limits simultaneous work.
+The schedule controls when work starts, even if the previous journey finishes
+early.
+
+| Setting | Default | Meaning |
+| --- | ---: | --- |
+| `LOAD_TEST_RATE_PER_MINUTE` | 40 | CSoC journeys started per minute |
+| `LOAD_TEST_PRN_RATE_PER_MINUTE` | 5 | PRN iterations started per minute |
+| `LOAD_TEST_DURATION_MS` | 900000 | 15 minutes per browser load |
+| `LOAD_TEST_USER_COUNT` | 40 | CSoC slots unless overridden by the environment |
+| `LOAD_TEST_PRN_USER_COUNT` | 40 | PRN slots |
+| `LOAD_TEST_CSO_PERCENTAGE` | 75 | Percentage of slots assigned to compliance schemes |
+| `LOAD_TEST_THINK_MIN_MS`, `LOAD_TEST_THINK_MAX_MS` | 1000, 3000 | Random pause between actions, in milliseconds |
+
+Without overrides, a grouped run schedules 600 CSoC journeys and 75 PRN
+iterations over the same 15 minutes. Each PRN iteration includes a CSV
+download. To test a stepped load, set the following in the root configuration.
 
 ```sh
-docker build -t waste-obligations-lighthouse scenarios/frontend/
-docker run --rm \
-  -e ENVIRONMENT=perf-test \
-  -e PROFILE=browser-load \
-  -e CI=false \
-  -e EPR_USER_EMAIL=... \
-  -e EPR_USER_PASSWORD=... \
-  -v "$(pwd)/scenarios/frontend/results:/opt/perftest-lighthouse/results" \
-  waste-obligations-lighthouse
+export LOAD_TEST_STAGES=2@60,5@120,10@120
 ```
+
+Each pair specifies starts per minute and duration in seconds. This example
+schedules 2, 10 and 20 starts respectively. The first start is due at the
+beginning of each stage. A partial final interval counts as a start. The
+stage list overrides the single rate and duration for each selected browser
+load. In a group the same list applies to both browser members, so the
+example schedules 64 starts in total. Set `LOAD_TEST_PRN_STAGES` in the
+group configuration to give PRN a separate schedule, or clear both stage
+lists to use independent fixed rates. The runner rejects duplicate workloads,
+including a group containing both `all` and `browser-load`.
+
+Each load writes `arrival-plan.html` and `arrival-plan.json` in its own results
+directory (`load-test/` or `prn-obligations-load/`). Check planned, started,
+missed, completed and failed counts before comparing latency. Work finishing
+after a stage boundary counts towards the stage where it started. Peak
+in-flight work includes overlap from earlier stages. Missed starts fail the
+run. The runner never sends a backlog to catch up.
+
+Pauses occupy a slot but stay outside step timings. Set both pause limits to
+zero for a short wiring check. The iteration-count and initial-jitter
+settings no longer control these loads. Lighthouse audits do not use the
+arrival plan. The combined `unsubmitted-journey` profile keeps its own
+scheduler, including `LOAD_TEST_JOURNEY_RATE_PER_MINUTE` and
+`LOAD_TEST_JOURNEY_CONCURRENCY`.
 
 ## Environments
 
@@ -103,9 +136,9 @@ env vars in production runs.
 ## Declaration cleanup
 
 `lib/api-reset.js` cancels every non-cancelled declaration for each seeded
-organisation included in the Lighthouse profile, for the hardcoded obligation
-year (2026). The browser load test instead cancels declarations for each
-generated organisation after its virtual user's browser context closes. It mirrors
+organisation included in the Lighthouse profile for the configured obligation
+year (default 2026). CSoC browser load cancels declarations on the allocated
+organisation at the end of each journey. It mirrors
 `waste-obligations-journey-tests/utils/waste-obligations-api.js` — same
 backend endpoints, same basic-auth credentials.
 
@@ -144,25 +177,13 @@ to `40` and `LOAD_TEST_CSO_PERCENTAGE` defaults to `75`, so the default run
 creates 10 direct-producer and 30 compliance-scheme virtual users. The runner
 adds `X-EPR-Load-Test-Session=<run-id>:<user-index>` to each browser context and
 uses that type's allocated organisation ID for its journey.
-`LOAD_TEST_USER_ITERATIONS` defaults to `1`. Raising it repeats the complete
-journey sequentially for each virtual user without increasing browser
-concurrency. Each repetition uses a fresh browser context seeded from the
-captured authenticated state, but keeps the same allocation and correlation
-header. After every successful non-final iteration, its declaration is
-cancelled so the next iteration can start; final cleanup also cancels any
-remaining declaration. A user stops after its first failed repetition; any
-failed browser step makes the profile fail.
+Each scheduled start has a fixed slot in the producer and scheme rotation. The
+slot remains busy until declaration cleanup finishes. If its slot is
+still busy the runner records a missed start. For each stage and account
+type, the journey P95 threshold applies to the sum of the four measured
+steps of each successful journey. The defaults are 3000 ms each, configured
+with `LOAD_TEST_DP_JOURNEY_P95_MS` and `LOAD_TEST_CSO_JOURNEY_P95_MS`.
 
-`LOAD_TEST_USER_START_JITTER_MS` defaults to `0`, so the existing immediate
-start is preserved. Set it to a maximum delay in milliseconds (for example,
-`30000`) to give each virtual user a random delay before its first journey.
-The chosen delay is logged and included in the raw results; it is not included
-in any journey-step timing.
-
-After every virtual user completes its requested repetitions, the runner
-cancels declarations for that allocated organisation before the allocation is
-replaced by the next run. More iterations therefore lengthen both the journey
-run and the final cleanup phase.
 The producer session starts on the seeded direct-producer organisation; the
 scheme session starts on the seeded compliance-scheme external ID. The latter
 then follows the statement route, including the Regulation 43 confirmation.
@@ -205,7 +226,7 @@ browser load test that times each step.
 | --- | --- |
 | `prn-obligations` | `prn-obligations-lighthouse`, then `prn-obligations-browser-load` |
 | `prn-obligations-lighthouse` | `tests/prn-obligations-flow.js`: Lighthouse for the Direct Producer and Compliance Scheme accounts |
-| `prn-obligations-browser-load` | `tests/prn-obligations-load-test.js`: concurrent virtual users run every journey |
+| `prn-obligations-browser-load` | `tests/prn-obligations-load-test.js`: each scheduled iteration runs every journey |
 
 The journeys are in `lib/prn-obligations-steps.js`:
 
@@ -224,8 +245,8 @@ reason, at other times; it doesn't fail the run.
 **Notes awaiting acceptance.** Accept, reject and accept selected change notes,
 so each journey claims its own from `lib/prn-pool.js`, which reads the
 organisation's notes awaiting acceptance through the Waste Obligations API
-once. No two journeys change the same note. One load-test iteration uses four
-notes per user; the run stops before starting if an organisation has too few.
+once. No two journeys change the same note. One scheduled iteration uses four
+notes; the run stops before starting if an organisation has too few.
 
 **LOCAL** (`ENVIRONMENT=local`): `lib/local-prn-data.js` records the accounts'
 notes in the epr-local-environment PRN database, adds
@@ -247,18 +268,20 @@ accepts and rejects only that organisation's notes. Users of one scheme
 accepting at the same time are not covered. On LOCAL there are no
 allocations, so every user of an account works on the account's organisation.
 
-`LOAD_TEST_PRN_USER_COUNT` (default 40) virtual users run at once. Each signs
-in once with its own session (the selection on the list is kept in the
-session) and runs every journey `LOAD_TEST_PRN_USER_ITERATIONS` times (default
-1). These are separate from the CSoC `LOAD_TEST_USER_COUNT` and
-`LOAD_TEST_USER_ITERATIONS`, which are sized for a paced run with far more
-users than these accounts have notes. The run needs iterations × 4 notes
-awaiting acceptance per organisation (users × iterations × 4 per account on
-LOCAL) and stops before signing in when an organisation has fewer. `LOAD_TEST_CSO_PERCENTAGE` and
-`LOAD_TEST_USER_START_JITTER_MS` work as for CSoC. The run fails on any failed
-step, or when a step's P95 exceeds its limit: `LOAD_TEST_PRN_STEP_P95_MS` for a
-page (default 3000) and `LOAD_TEST_PRN_DOWNLOAD_P95_MS` for a file
-download, today the PRN and PERN CSV (default 10000, the team's download NFR).
+A scheduled iteration runs all six journeys. Users take turns in a fixed
+rotation that spreads producer and scheme starts across the run. A user
+signs in on their first turn and keeps a separate session. If that user is
+still busy at the next scheduled turn, the start is missed. A faster user
+cannot take the turn and consume another organisation's notes.
+
+With the default 75 starts across 40 users, 35 users need eight available
+non-December notes each. The other five need four each. The runner skips
+note checks for users without a turn. LOCAL shares a pool per account.
+
+The run fails on a failed step or when a step exceeds its P95 threshold
+within any stage. The page threshold is `LOAD_TEST_PRN_STEP_P95_MS` (default
+3000 ms). The CSV threshold is `LOAD_TEST_PRN_DOWNLOAD_P95_MS` (default
+10000 ms).
 
 ### Comparing browser load runs
 
@@ -272,7 +295,7 @@ session and runs the same steps, including CSV downloads.
 Compare runs with the same context mode, user mix, data and runner resources.
 The HTML and JSON reports include the CPU and memory limits visible to the
 runner and the number of CPU quota periods throttled during the journey loop,
-including start jitter. These are cgroup v2 counters. Missing or unlimited
+including pauses. These are cgroup v2 counters. Missing or unlimited
 values appear as unknown. A throttled period indicates that the runner hit its
 CPU quota at least once in that period. It does not measure time lost.
 
@@ -284,7 +307,7 @@ service. The two percentiles can come from different samples.
 
 Results: `results/prn-obligations-lighthouse/` (per-step `report.html`, an
 `index.html` of scores and `results.json`) and `results/prn-obligations-load/`
-(`index.html` with P50, P95, P99 and max per account and step, and
+(`index.html` with P50, P95, P99 and max per stage, account and step, and
 `load-test-results.json` with every timing).
 
 ## Performance floor
@@ -295,7 +318,16 @@ floor causes a non-zero exit code so CDP Portal surfaces the regression.
 
 ## Pipeline
 
-The existing `.github/workflows/publish.yml` builds the root Dockerfile. Use
-the CDP Portal `PROFILE` field to select `k6`, `lighthouse`, `browser-load`,
-or `all` at run time. The standalone frontend Dockerfile remains useful for
-local or separately deployed browser-only execution.
+The pipeline builds the root Dockerfile. Use the CDP Portal **Profile** field
+to select a workload from the table above.
+
+### Interrupted LOCAL runs
+
+The frontend keeps its pending database snapshot under
+`scenarios/frontend/.local-prn-recovery/snapshot.json`, outside report output.
+Successful restoration removes it. A group waits for child cleanup and the
+root runner retries a pending restoration for that run after the supervisor
+has stopped the processes. A failed restore retains the snapshot and prevents
+a new seed. Check that the database and run match before manually recovering.
+Older releases left `local-prn-snapshot.json` inside reports. Archive any
+such snapshot before starting a new run.

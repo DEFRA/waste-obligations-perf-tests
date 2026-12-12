@@ -85,7 +85,7 @@ export function measureStep(page, step, ctx) {
 
 // Runs one journey: its setup, then each step until one fails. Returns a row
 // per step, including the steps not reached after a failure.
-export async function runJourney(page, journey, ctx) {
+export async function runJourney(page, journey, ctx, pause) {
   const rows = []
 
   try {
@@ -101,6 +101,7 @@ export async function runJourney(page, journey, ctx) {
   }
 
   for (const [index, step] of journey.steps.entries()) {
+    if (index > 0 && pause) await pause()
     const result = await measureStep(page, step, ctx)
     rows.push({ journey: journey.name, step: step.name, ...result })
 

@@ -7,30 +7,42 @@ export function browserContextMode(value = process.env.LOAD_TEST_BROWSER_CONTEXT
   return value
 }
 
-export async function runBrowserJourneys(browser, options, mode, iterations, journeys, run) {
+export function browserSession(browser, options, mode) {
   let context
   let page
-  const rows = []
   async function close() {
     await context?.close().catch(() => {})
     context = undefined
     page = undefined
   }
 
+  async function visit(run) {
+    let success = false
+    try {
+      context ??= await browser.newContext(options)
+      page ??= await context.newPage()
+      const rows = await run(page)
+      success = rows.every(row => row.passed || row.skipped)
+      return rows
+    } finally {
+      if (mode === 'journey' || !success) await close()
+    }
+  }
+
+  return { visit, close }
+}
+
+export async function runBrowserJourneys(browser, options, mode, iterations, journeys, run) {
+  const session = browserSession(browser, options, mode)
+  const rows = []
   try {
     for (let iteration = 1; iteration <= iterations; iteration++) {
       for (const journey of journeys) {
-        context ??= await browser.newContext(options)
-        page ??= await context.newPage()
-        const results = await run(page, journey, iteration)
-        rows.push(...results)
-        if (mode === 'journey' || results.some((row) => !row.passed && !row.skipped)) {
-          await close()
-        }
+        rows.push(...await session.visit(page => run(page, journey, iteration)))
       }
     }
     return rows
   } finally {
-    await close()
+    await session.close()
   }
 }

@@ -1,8 +1,12 @@
 #!/bin/sh
 
-if [ -f "./env.sh" ]; then
+if [ -n "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
+  echo "Using root group configuration"
+elif [ -f "./env.sh" ]; then
+  caller_scenario="${TEST_SCENARIO:-}"
   echo "env.sh file found"
   . ./env.sh
+  if [ -n "$caller_scenario" ]; then export TEST_SCENARIO="$caller_scenario"; fi
 else
   echo "env.sh file not found"
 fi
@@ -46,7 +50,13 @@ K6_SCENARIOS=${REPO_LOCATION}/tests
 K6_RESULTS=${REPO_LOCATION}/results
 K6_LOGS=${REPO_LOCATION}/logs
 
-rm -rf "$K6_RESULTS" "$K6_LOGS"
+if [ -n "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
+  K6_RESULTS="$(cd "$REPO_LOCATION/../.." && pwd)/results/group/k6"
+  [ "$LOAD_TEST_MEMBER_RESULTS" = "$K6_RESULTS" ] || exit 1
+  K6_LOGS="$K6_RESULTS/logs"
+else
+  rm -rf "$K6_RESULTS" "$K6_LOGS"
+fi
 mkdir -p "$K6_RESULTS" "$K6_LOGS"
 
 if [ "$TEST_SCENARIO" = "all" ]; then

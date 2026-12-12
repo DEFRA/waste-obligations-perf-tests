@@ -6,12 +6,57 @@
 # shot.
 
 REPO_LOCATION=$(cd "$(dirname "$0")" && pwd)
+if [ -d "$REPO_LOCATION/scenarios/frontend/results" ] &&
+   [ -n "$(find "$REPO_LOCATION/scenarios/frontend/results" -name local-prn-snapshot.json -print -quit)" ]; then
+  echo "Archive the previous LOCAL PRN snapshot before collecting frontend results" >&2
+  exit 1
+fi
 LOAD_TEST_TASK_STARTED_AT=$(node -e 'console.log(Date.now())')
 LOAD_TEST_RUN_LEASE_LIB="${REPO_LOCATION}/lib/load-test-run-lease.sh"
+# Only explicit Compose overrides take priority over service env_file settings.
+if [ -n "${COMPOSE_PROFILE:-}" ]; then export PROFILE="$COMPOSE_PROFILE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_PROFILES:-}" ]; then export LOAD_TEST_PROFILES="$COMPOSE_LOAD_TEST_PROFILES"; fi
+if [ -n "${COMPOSE_LOAD_TEST_STAGES:-}" ]; then export LOAD_TEST_STAGES="$COMPOSE_LOAD_TEST_STAGES"; fi
+if [ -n "${COMPOSE_LOAD_TEST_PRN_STAGES:-}" ]; then export LOAD_TEST_PRN_STAGES="$COMPOSE_LOAD_TEST_PRN_STAGES"; fi
+if [ -n "${COMPOSE_LOAD_TEST_PRN_RATE_PER_MINUTE:-}" ]; then export LOAD_TEST_PRN_RATE_PER_MINUTE="$COMPOSE_LOAD_TEST_PRN_RATE_PER_MINUTE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_RATE_PER_MINUTE:-}" ]; then export LOAD_TEST_RATE_PER_MINUTE="$COMPOSE_LOAD_TEST_RATE_PER_MINUTE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_DURATION_MS:-}" ]; then export LOAD_TEST_DURATION_MS="$COMPOSE_LOAD_TEST_DURATION_MS"; fi
+if [ -n "${COMPOSE_LOAD_TEST_PRN_USER_COUNT:-}" ]; then export LOAD_TEST_PRN_USER_COUNT="$COMPOSE_LOAD_TEST_PRN_USER_COUNT"; fi
+if [ -n "${COMPOSE_LOAD_TEST_USER_COUNT:-}" ]; then export LOAD_TEST_USER_COUNT="$COMPOSE_LOAD_TEST_USER_COUNT"; fi
+if [ -n "${COMPOSE_LOAD_TEST_CSO_PERCENTAGE:-}" ]; then export LOAD_TEST_CSO_PERCENTAGE="$COMPOSE_LOAD_TEST_CSO_PERCENTAGE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_THINK_MIN_MS:-}" ]; then export LOAD_TEST_THINK_MIN_MS="$COMPOSE_LOAD_TEST_THINK_MIN_MS"; fi
+if [ -n "${COMPOSE_LOAD_TEST_THINK_MAX_MS:-}" ]; then export LOAD_TEST_THINK_MAX_MS="$COMPOSE_LOAD_TEST_THINK_MAX_MS"; fi
+if [ -n "${COMPOSE_TEST_SCENARIO:-}" ]; then export TEST_SCENARIO="$COMPOSE_TEST_SCENARIO"; fi
 
 if [ -f "${REPO_LOCATION}/env.sh" ]; then
+  caller_profile="${PROFILE:-}"
+  caller_scenario="${TEST_SCENARIO:-}"
   echo "Sourcing ${REPO_LOCATION}/env.sh"
+  saved_LOAD_TEST_PROFILES="${LOAD_TEST_PROFILES:-}"
+  saved_LOAD_TEST_STAGES="${LOAD_TEST_STAGES:-}"
+  saved_LOAD_TEST_PRN_STAGES="${LOAD_TEST_PRN_STAGES:-}"
+  saved_LOAD_TEST_PRN_RATE_PER_MINUTE="${LOAD_TEST_PRN_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_RATE_PER_MINUTE="${LOAD_TEST_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_DURATION_MS="${LOAD_TEST_DURATION_MS:-}"
+  saved_LOAD_TEST_PRN_USER_COUNT="${LOAD_TEST_PRN_USER_COUNT:-}"
+  saved_LOAD_TEST_USER_COUNT="${LOAD_TEST_USER_COUNT:-}"
+  saved_LOAD_TEST_CSO_PERCENTAGE="${LOAD_TEST_CSO_PERCENTAGE:-}"
+  saved_LOAD_TEST_THINK_MIN_MS="${LOAD_TEST_THINK_MIN_MS:-}"
+  saved_LOAD_TEST_THINK_MAX_MS="${LOAD_TEST_THINK_MAX_MS:-}"
   . "${REPO_LOCATION}/env.sh"
+  if [ -n "$saved_LOAD_TEST_PROFILES" ]; then export LOAD_TEST_PROFILES="$saved_LOAD_TEST_PROFILES"; fi
+  if [ -n "$saved_LOAD_TEST_STAGES" ]; then export LOAD_TEST_STAGES="$saved_LOAD_TEST_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_STAGES" ]; then export LOAD_TEST_PRN_STAGES="$saved_LOAD_TEST_PRN_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_RATE_PER_MINUTE" ]; then export LOAD_TEST_PRN_RATE_PER_MINUTE="$saved_LOAD_TEST_PRN_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_RATE_PER_MINUTE" ]; then export LOAD_TEST_RATE_PER_MINUTE="$saved_LOAD_TEST_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_DURATION_MS" ]; then export LOAD_TEST_DURATION_MS="$saved_LOAD_TEST_DURATION_MS"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_USER_COUNT" ]; then export LOAD_TEST_PRN_USER_COUNT="$saved_LOAD_TEST_PRN_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_USER_COUNT" ]; then export LOAD_TEST_USER_COUNT="$saved_LOAD_TEST_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_CSO_PERCENTAGE" ]; then export LOAD_TEST_CSO_PERCENTAGE="$saved_LOAD_TEST_CSO_PERCENTAGE"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MIN_MS" ]; then export LOAD_TEST_THINK_MIN_MS="$saved_LOAD_TEST_THINK_MIN_MS"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MAX_MS" ]; then export LOAD_TEST_THINK_MAX_MS="$saved_LOAD_TEST_THINK_MAX_MS"; fi
+  if [ -n "$caller_profile" ]; then export PROFILE="$caller_profile"; fi
+  if [ -n "$caller_scenario" ]; then export TEST_SCENARIO="$caller_scenario"; fi
 fi
 
 if [ -n "${PROFILE:-}" ]; then
@@ -27,15 +72,22 @@ else
 fi
 
 case "$PROFILE_VALUE" in
-  all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
+  group|all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
     ;;
   *)
-    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load" >&2
+    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: group, all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load" >&2
     exit 2
     ;;
 esac
 
 export PROFILE="$PROFILE_VALUE"
+unset LOAD_TEST_MEMBER_RESULTS LOAD_TEST_GROUP_BARRIER
+if [ "$PROFILE" = group ]; then
+  # A caller may reuse a run ID. Only this invocation may recover its snapshot.
+  LOCAL_PRN_INVOCATION_ID=$(node -e 'console.log(require("node:crypto").randomUUID())') || exit 1
+  export LOCAL_PRN_INVOCATION_ID
+  node "$REPO_LOCATION/lib/profile-group.mjs" validate || exit 2
+fi
 
 runner_report="$REPO_LOCATION/lib/runner-report.mjs"
 runner_start=$(node "$runner_report") || runner_start=''
@@ -94,6 +146,12 @@ cleanup_load_test_run() {
       node "$REPO_LOCATION/lib/owned-workload.mjs" stop "$owned_group_file" "$EPR_LOAD_TEST_RUN_ID" || owned_cleanup_failed=1
     fi
   done
+  if [ "$owned_cleanup_failed" -eq 0 ] && [ "$PROFILE" = group ] && [ "${ENVIRONMENT:-}" = local ] &&
+     [ -n "${frontend_group_file:-}" ] && [ -f "$REPO_LOCATION/scenarios/frontend/.local-prn-recovery/snapshot.json" ]; then
+    node --input-type=module -e 'import { pathToFileURL } from "node:url"
+      const { recoverGroupSnapshot } = await import(pathToFileURL(process.argv[1]))
+      await recoverGroupSnapshot()' "$REPO_LOCATION/scenarios/frontend/lib/local-prn-data.js" || owned_cleanup_failed=1
+  fi
   if [ "$owned_cleanup_failed" -ne 0 ]; then
     if [ -n "${LOAD_TEST_RUN_LEASE_HEARTBEAT_PID:-}" ]; then
       kill "$LOAD_TEST_RUN_LEASE_HEARTBEAT_PID" 2>/dev/null || true
@@ -121,13 +179,19 @@ esac
 if ! acquire_load_test_run_lease; then exit 1; fi
 load_test_lease_acquired=true
 
+# Compose mounts this directory. Clear old contents without removing the mount.
+mkdir -p "$REPO_LOCATION/results" || exit 1
+if [ -n "$(find "$REPO_LOCATION/results" -name local-prn-snapshot.json -print -quit)" ]; then
+  echo "Archive any previous LOCAL PRN snapshot before clearing results" >&2
+  exit 1
+fi
+find "$REPO_LOCATION/results" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || exit 1
+
 case "$PROFILE" in
   unsubmitted|unsubmitted-journey)
     export AUTH_TOKEN="${AUTH_TOKEN:-$(printf '%s:%s' "$WASTE_OBLIGATION_USERNAME" "$WASTE_OBLIGATION_PASSWORD" | base64 | tr -d '\n')}"
     export LOAD_TEST_USER_COUNT="${LOAD_TEST_USER_COUNT:-500}"
     export LOAD_TEST_CATALOGUE_PATH="${REPO_LOCATION}/results/polling-catalogue.json"
-    rm -rf "${REPO_LOCATION}/results"
-    mkdir -p "${REPO_LOCATION}/results"
     export LOAD_TEST_CONFIGURATION_PATH="$REPO_LOCATION/results/run-configuration.json"
     if [ "$PROFILE" = "unsubmitted-journey" ]; then
       export LOAD_TEST_API_CATALOGUE_PATH="$REPO_LOCATION/results/api-catalogue.json"
@@ -178,10 +242,6 @@ K6_ENTRYPOINT="${BACKEND_DIR}/entrypoint.sh"
 FRONTEND_ENTRYPOINT="${FRONTEND_DIR}/entrypoint.sh"
 UNIFIED_RESULTS="${REPO_LOCATION}/results"
 
-case "$PROFILE" in
-  unsubmitted|unsubmitted-journey) ;;
-  *) rm -rf "$UNIFIED_RESULTS" ;;
-esac
 mkdir -p "$UNIFIED_RESULTS/backend" "$UNIFIED_RESULTS/frontend"
 
 export NOTIFICATION_CAPTURE_RESULTS_DIR="$UNIFIED_RESULTS/notifications"
@@ -273,6 +333,16 @@ case "$PROFILE" in
       cp "$UNIFIED_RESULTS/backend/unsubmitted-polling/summary.html" "$UNIFIED_RESULTS/backend/index.html"
     fi
     ;;
+  group)
+    if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
+      (cd "$FRONTEND_DIR" && npm ci) || exit 1
+    fi
+    frontend_group_file="$UNIFIED_RESULTS/group-process.json"
+    node "$REPO_LOCATION/lib/owned-workload.mjs" run "$frontend_group_file" "$EPR_LOAD_TEST_RUN_ID" "$REPO_LOCATION" node lib/profile-group.mjs &
+    frontend_pid=$!
+    wait "$frontend_pid" || frontend_exit=$?
+    frontend_pid=""
+    ;;
   all)
     run_backend
     run_frontend
@@ -352,6 +422,14 @@ $(if [ "$PROFILE" = "unsubmitted-journey" ]; then
   echo "<a class=\"card\" href=\"get-unsubmitted-organisations/index.html\"><h2>Unsubmitted API — baseline and repeated A/B rounds <span class=\"badge ${api_status}\">${api_label}</span></h2><div class=\"summary\">Separate SLA gates, pagination, observed totals and phase timings. Shortened windows are labelled SMOKE.</div></a>"
 fi)
 
+$(if [ "$PROFILE" = group ]; then
+  if [ -f "$UNIFIED_RESULTS/group/index.html" ]; then
+    echo '<a class="card" href="group/index.html"><h2>Concurrent profiles</h2>Individual reports and outcomes</a>'
+  else
+    echo '<p>Group failed before reporting. Check the runner log.</p>'
+  fi
+else
+  cat <<CARDS
 <a class="card" href="backend/index.html">
   <h2>Backend — K6 API load tests
     <span class="badge $(echo "$k6_status" | tr '[:upper:]' '[:lower:]')">${k6_status}</span>
@@ -365,7 +443,8 @@ fi)
   </h2>
   <div class="summary">${frontend_count} report artifact(s). Lighthouse scores and browser-load timing reports, when selected.</div>
 </a>
-
+CARDS
+fi)
 $(if [ "${NOTIFICATION_CAPTURE_ENABLED:-false}" = "true" ]; then
   echo '<a class="card" href="notifications/index.html"><h2>Captured notification requests</h2><div class="summary">Stub acceptance, recipients, templates and personalisation. No email sent.</div></a>'
 fi)
@@ -385,7 +464,7 @@ if [ "$CI" = "true" ]; then
       if [ -n "$S3_ENDPOINT" ]; then
         ENDPOINT_ARG="--endpoint-url=$S3_ENDPOINT"
       fi
-      aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive
+      aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive --exclude '*local-prn-snapshot.json'
       echo "Results published to $RESULTS_OUTPUT_S3_PATH"
     else
       echo "aws CLI not available, skipping S3 upload"

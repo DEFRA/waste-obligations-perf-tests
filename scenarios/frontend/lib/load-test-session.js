@@ -1,8 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 const loadTestSessionPath =
   '/admin/load-test-sessions'
-const maxStartJitterMilliseconds = 2_147_483_647
 
 function requiredEnvironmentValue(name) {
   const value = process.env[name]
@@ -54,60 +55,6 @@ export function loadTestUserMix({ countVariable = 'LOAD_TEST_USER_COUNT' } = {})
   }
 }
 
-export function loadTestUserIterations({ variable = 'LOAD_TEST_USER_ITERATIONS' } = {}) {
-  const raw = process.env[variable] ?? '1'
-  const iterationCount = Number(raw)
-
-  if (!Number.isInteger(iterationCount) || iterationCount < 1) {
-    throw new Error(
-      `${variable} must be a positive integer, got '${raw}'`
-    )
-  }
-
-  return iterationCount
-}
-
-export function loadTestUserStartJitterMilliseconds() {
-  const raw = process.env.LOAD_TEST_USER_START_JITTER_MS ?? '0'
-  const jitterMilliseconds = Number(raw)
-
-  if (
-    !Number.isInteger(jitterMilliseconds) ||
-    jitterMilliseconds < 0 ||
-    jitterMilliseconds > maxStartJitterMilliseconds
-  ) {
-    throw new Error(
-      `LOAD_TEST_USER_START_JITTER_MS must be an integer between 0 and ${maxStartJitterMilliseconds}, got '${raw}'`
-    )
-  }
-
-  return jitterMilliseconds
-}
-
-export function loadTestRatePerMinute() {
-  const raw = process.env.LOAD_TEST_RATE_PER_MINUTE
-  if (!raw) return null
-  const rate = Number(raw)
-  if (!Number.isFinite(rate) || rate <= 0) {
-    throw new Error(
-      `LOAD_TEST_RATE_PER_MINUTE must be a positive number, got '${raw}'`
-    )
-  }
-  return rate
-}
-
-export function loadTestDurationMilliseconds() {
-  const raw = process.env.LOAD_TEST_DURATION_MS
-  if (!raw) return null
-  const ms = Number(raw)
-  if (!Number.isInteger(ms) || ms < 1) {
-    throw new Error(
-      `LOAD_TEST_DURATION_MS must be a positive integer, got '${raw}'`
-    )
-  }
-  return ms
-}
-
 function loadTestRunId() {
   const value = process.env.EPR_LOAD_TEST_RUN_ID
 
@@ -142,14 +89,27 @@ function findAllocations(response, userId, expectedCount) {
 
 // `mix` lets a load test allocate its own user mix (the PRN test's
 // LOAD_TEST_PRN_USER_COUNT) instead of the CSoC test's.
-export async function initialiseLoadTestSession({ mix = loadTestUserMix() } = {}) {
+export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signal } = {}) {
   const runId = loadTestRunId()
   const {
     complianceSchemeUserCount,
     directProducerUserCount,
     userCount
   } = mix
+  const dir = process.env.LOAD_TEST_GROUP_BARRIER
+  if (dir) {
+    const file = join(dir, process.env.PROFILE + '.json')
+    if (existsSync(file)) {
+      const session = JSON.parse(readFileSync(file, 'utf8'))
+      if (session.runId !== runId || session.directProducerAllocations.length !== directProducerUserCount ||
+          session.complianceSchemeAllocations.length !== complianceSchemeUserCount) {
+        throw new Error('Group allocations do not match the requested browser pool')
+      }
+      return session
+    }
+  }
   const response = await fetch(`${loadTestStubBaseUrl()}${loadTestSessionPath}`, {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

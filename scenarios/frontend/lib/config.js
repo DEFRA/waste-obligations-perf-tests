@@ -1,3 +1,16 @@
+import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
+
+export function frontendResults() {
+  const member = process.env.LOAD_TEST_MEMBER_RESULTS
+  if (!member) return fileURLToPath(new URL('../results', import.meta.url))
+  const group = fileURLToPath(new URL('../../../results/group', import.meta.url))
+  if (!/^[a-z-]+$/.test(process.env.PROFILE) || member !== resolve(group, process.env.PROFILE)) {
+    throw new Error('Invalid group report directory')
+  }
+  return member
+}
+
 // Environment → frontend base-URL resolution. Targets the CDP-internal
 // waste-obligations-frontend host so perf runs hit the same network path the
 // backend tests use. EPR_BASE_URL still overrides for environments not in
@@ -63,7 +76,7 @@ export function obligationYear() {
 // Each audit uses a new browser because Lighthouse can close its CDP
 // connection after completing an audit. The runner allocates sequential ports
 // from this base while it runs serially.
-export const lighthouseDebugPort = 9222
+export const lighthouseDebugPort = process.env.LOAD_TEST_MEMBER_RESULTS && process.env.PROFILE === 'prn-obligations-lighthouse' ? 9322 : 9222
 
 // Lighthouse desktop configuration. We only run the `performance` category
 // to keep audits fast and focused on what this suite exists for. The

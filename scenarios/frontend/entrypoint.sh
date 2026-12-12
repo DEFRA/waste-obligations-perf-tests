@@ -12,9 +12,34 @@ caller_run_id="${EPR_LOAD_TEST_RUN_ID:-}"
 caller_stub_base_url="${EPR_AZURE_STUB_BASE_URL:-}"
 caller_backend_base_url="${EPR_BACKEND_BASE_URL:-}"
 
-if [ -f "./env.sh" ]; then
+if [ -n "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
+  echo "Using root group configuration"
+elif [ -f "./env.sh" ]; then
   echo "env.sh file found"
+  saved_LOAD_TEST_PROFILES="${LOAD_TEST_PROFILES:-}"
+  saved_LOAD_TEST_STAGES="${LOAD_TEST_STAGES:-}"
+  saved_LOAD_TEST_PRN_STAGES="${LOAD_TEST_PRN_STAGES:-}"
+  saved_LOAD_TEST_PRN_RATE_PER_MINUTE="${LOAD_TEST_PRN_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_RATE_PER_MINUTE="${LOAD_TEST_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_DURATION_MS="${LOAD_TEST_DURATION_MS:-}"
+  saved_LOAD_TEST_PRN_USER_COUNT="${LOAD_TEST_PRN_USER_COUNT:-}"
+  saved_LOAD_TEST_USER_COUNT="${LOAD_TEST_USER_COUNT:-}"
+  saved_LOAD_TEST_CSO_PERCENTAGE="${LOAD_TEST_CSO_PERCENTAGE:-}"
+  saved_LOAD_TEST_THINK_MIN_MS="${LOAD_TEST_THINK_MIN_MS:-}"
+  saved_LOAD_TEST_THINK_MAX_MS="${LOAD_TEST_THINK_MAX_MS:-}"
   . ./env.sh
+  if [ -n "$saved_LOAD_TEST_PROFILES" ]; then export LOAD_TEST_PROFILES="$saved_LOAD_TEST_PROFILES"; fi
+  if [ -n "$saved_LOAD_TEST_STAGES" ]; then export LOAD_TEST_STAGES="$saved_LOAD_TEST_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_STAGES" ]; then export LOAD_TEST_PRN_STAGES="$saved_LOAD_TEST_PRN_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_RATE_PER_MINUTE" ]; then export LOAD_TEST_PRN_RATE_PER_MINUTE="$saved_LOAD_TEST_PRN_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_RATE_PER_MINUTE" ]; then export LOAD_TEST_RATE_PER_MINUTE="$saved_LOAD_TEST_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_DURATION_MS" ]; then export LOAD_TEST_DURATION_MS="$saved_LOAD_TEST_DURATION_MS"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_USER_COUNT" ]; then export LOAD_TEST_PRN_USER_COUNT="$saved_LOAD_TEST_PRN_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_USER_COUNT" ]; then export LOAD_TEST_USER_COUNT="$saved_LOAD_TEST_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_CSO_PERCENTAGE" ]; then export LOAD_TEST_CSO_PERCENTAGE="$saved_LOAD_TEST_CSO_PERCENTAGE"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MIN_MS" ]; then export LOAD_TEST_THINK_MIN_MS="$saved_LOAD_TEST_THINK_MIN_MS"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MAX_MS" ]; then export LOAD_TEST_THINK_MAX_MS="$saved_LOAD_TEST_THINK_MAX_MS"; fi
+  if [ -n "$caller_profile" ]; then export PROFILE="$caller_profile"; fi
 else
   echo "env.sh file not found"
 fi
@@ -117,9 +142,20 @@ if [ "$CI" = "true" ]; then
 fi
 
 REPO_LOCATION=$(cd "$(dirname "$0")" && pwd)
-RESULTS_DIR="${REPO_LOCATION}/results"
+RESULTS_DIR="${LOAD_TEST_MEMBER_RESULTS:-${REPO_LOCATION}/results}"
 
 cd "$REPO_LOCATION" || exit 1
+# Preserve snapshots created by earlier runner versions.
+if [ -n "$(find "$REPO_LOCATION/results" -name local-prn-snapshot.json -print -quit 2>/dev/null)" ]; then
+  echo "Archive any previous LOCAL PRN snapshot before clearing frontend results" >&2
+  exit 1
+fi
+# A standalone browser run must never append to a previous profile's index.
+if [ -z "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
+  mkdir -p "$REPO_LOCATION/results" || exit 1
+  find "$REPO_LOCATION/results" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || exit 1
+fi
+mkdir -p "$RESULTS_DIR" || exit 1
 
 if [ ! -d node_modules ]; then
   echo "Installing dependencies..."
@@ -131,10 +167,6 @@ if [ "$PROFILE" = "all" ] || [ "$PROFILE" = "browser-load" ] || [ "$PROFILE" = "
   echo "Using EPR_AZURE_STUB_BASE_URL: $EPR_AZURE_STUB_BASE_URL"
   echo "Using LOAD_TEST_USER_COUNT: ${LOAD_TEST_USER_COUNT:-40}"
   echo "Using LOAD_TEST_CSO_PERCENTAGE: ${LOAD_TEST_CSO_PERCENTAGE:-75}"
-  echo "Using LOAD_TEST_USER_ITERATIONS: ${LOAD_TEST_USER_ITERATIONS:-1}"
-  echo "Using LOAD_TEST_USER_START_JITTER_MS: ${LOAD_TEST_USER_START_JITTER_MS:-0}"
-  echo "Using LOAD_TEST_RATE_PER_MINUTE: ${LOAD_TEST_RATE_PER_MINUTE:-(back-to-back)}"
-  echo "Using LOAD_TEST_DURATION_MS: ${LOAD_TEST_DURATION_MS:-(iteration-count mode)}"
   echo "Using LOAD_TEST_DP_JOURNEY_P95_MS: ${LOAD_TEST_DP_JOURNEY_P95_MS:-3000}"
   echo "Using LOAD_TEST_CSO_JOURNEY_P95_MS: ${LOAD_TEST_CSO_JOURNEY_P95_MS:-3000}"
   echo "Using load-test user mix: ${direct_producer_user_count} Direct Producer, ${compliance_scheme_user_count} Compliance Scheme Officer"
@@ -193,8 +225,6 @@ if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-browser
   echo "--- PRN and obligations browser load test ---"
   echo "Using LOAD_TEST_PRN_USER_COUNT: ${LOAD_TEST_PRN_USER_COUNT:-40}"
   echo "Using LOAD_TEST_CSO_PERCENTAGE: ${LOAD_TEST_CSO_PERCENTAGE:-75}"
-  echo "Using LOAD_TEST_PRN_USER_ITERATIONS: ${LOAD_TEST_PRN_USER_ITERATIONS:-1}"
-  echo "Using LOAD_TEST_USER_START_JITTER_MS: ${LOAD_TEST_USER_START_JITTER_MS:-0}"
   echo "Using LOAD_TEST_PRN_STEP_P95_MS: ${LOAD_TEST_PRN_STEP_P95_MS:-3000}"
   echo "Using LOAD_TEST_PRN_DOWNLOAD_P95_MS: ${LOAD_TEST_PRN_DOWNLOAD_P95_MS:-10000}"
   node tests/prn-obligations-load-test.js
