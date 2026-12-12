@@ -24,7 +24,7 @@ test('the CSV download gets the download limit and a page step the page limit', 
   const downloads = downloadStepNames(journeys)
   const thresholds = { page: 3000, download: 10000 }
 
-  assert.ok(downloads.has('prns-csv-download'))
+  assert.equal(thresholdFor('obligations-csv-download', thresholds, downloads), 10000)
   assert.equal(thresholdFor('prns-csv-download', thresholds, downloads), 10000)
   assert.equal(thresholdFor('prns-list', thresholds, downloads), 3000)
 })

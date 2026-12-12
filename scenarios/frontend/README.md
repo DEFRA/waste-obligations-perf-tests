@@ -211,12 +211,34 @@ The journeys are in `lib/prn-obligations-steps.js`:
 
 | Journey | Steps |
 | --- | --- |
-| `manage-obligations` | Manage Obligations page with the CSoC tile, material calculation page, compliance record, next year's page (1 December to 31 January only) |
-| `prns-list` | Accept/Reject PRNs list, material filter, sort, CSV download (timed as a request; not audited) |
+| `manage-obligations` | Choose a year, submit the configured year and verify the account and year, Manage Obligations page with the CSoC tile, material calculation page, compliance record, next year's page (1 December to 31 January only) |
+| `prns-list` | Accept/Reject PRNs list, material filter, sort, one CSV request per iteration (browser only) |
 | `choose-year-to-accept` | Choose a year for a December waste note (1 December to 31 January only) |
 | `accept-prn` | PRN page awaiting acceptance, Are you sure?, accepted confirmation |
 | `reject-prn` | Reject this PRN?, rejected confirmation |
 | `accept-selected-prns` | Two notes ticked on the list, check selection, accepted selection |
+| `session` | Once per browser run after the load finishes, check Cookies, sign-out and clear-session |
+
+**Production coverage, 5–12 December 2026.** The obligations year picker
+accounted for 287 of 917 PRN and obligations responses. It is separate from
+the seasonal choice when accepting a note. The `obligations-home` timing now
+includes submitting the year and following the redirect. Recount responses
+per iteration before comparing requests per minute with previous runs.
+
+Of ten observed CSV requests, seven used the selected year and three used
+the 2025 compliance record. Each block of ten user iterations follows this
+split in user and iteration order, independent of jitter. Short runs may
+omit a variant. Both exports use the download threshold. The expected
+empty-year page counts as skipped and contributes no file timing.
+
+Sign-in exercises the OIDC callback. The session checks decline analytics
+when the form is available and stop at the frontend's logout redirects.
+They use separate signed-in sessions, with one extra login for a single user.
+The runner measurement for the journey loop ends before these checks.
+The declaration profiles cover certificate and statement journeys.
+Route counts do not establish individual click sequences. Health checks
+and operational admin reads are outside this browser workload.
+
 
 A page offered only in the December window is recorded as SKIPPED, with the
 reason, at other times; it doesn't fail the run.
@@ -270,11 +292,11 @@ cache. A failed journey discards that context. Each user still gets a separate
 session and runs the same steps, including CSV downloads.
 
 Compare runs with the same context mode, user mix, data and runner resources.
-The HTML and JSON reports include the CPU and memory limits visible to the
-runner and the number of CPU quota periods throttled during the journey loop,
-including start jitter. These are cgroup v2 counters. Missing or unlimited
-values appear as unknown. A throttled period indicates that the runner hit its
-CPU quota at least once in that period. It does not measure time lost.
+Use **Download PRN journey stats and timings** in the browser report or
+the main report. The JSON includes the user count, iterations, jitter,
+context mode, per-step results and `meta.capacity` for the journey loop.
+The [main report](../../README.md#comparing-runs) also offers runner stats
+for the entire profile, including setup and any Lighthouse audits.
 
 Step P95 covers the action through to page readiness. TTFB P95 uses the
 final successful navigation request only. It excludes earlier redirects,

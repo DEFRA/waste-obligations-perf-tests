@@ -61,7 +61,7 @@ export async function measurePageStep(page, step, ctx) {
   }
 }
 
-export async function measureDownloadStep(page, step, ctx) {
+export async function measureRequestStep(page, step, ctx) {
   const t0 = Date.now()
 
   try {
@@ -80,7 +80,7 @@ export async function measureDownloadStep(page, step, ctx) {
 }
 
 export function measureStep(page, step, ctx) {
-  return step.download ? measureDownloadStep(page, step, ctx) : measurePageStep(page, step, ctx)
+  return step.fetch ? measureRequestStep(page, step, ctx) : measurePageStep(page, step, ctx)
 }
 
 // Runs one journey: its setup, then each step until one fails. Returns a row

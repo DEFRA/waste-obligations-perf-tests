@@ -61,14 +61,26 @@ profile includes K6.
 
 ### Comparing runs
 
-Check the runner limits before comparing two reports. Tasks with the same
-profile can have different CPU and memory quotas. Each unified workload
-prints its limits and throttled CPU periods in the top-level report and
-writes `results/runner-capacity.json`. The interval includes setup and all
-phases of the profile. A period counts if the kernel throttled the runner at
-least once. The fraction does not measure time lost or service CPU usage.
-Missing cgroup v2 values appear as unknown. The settings export logs the
-limits and keeps its existing settings-only upload.
+Open the run's main HTML report and use the download links above the results.
+
+| Download | File under `results/` | Measurement window |
+| --- | --- | --- |
+| Runner stats for the whole profile | `runner-capacity.json` | Setup and all phases through report preparation |
+| PRN journey stats and timings | `frontend/prn-obligations-load/load-test-results.json` | `meta.capacity` covers user-start jitter and the journey loop, excluding sign-in and final session checks. `summary` and `rows` also include the separate session checks. |
+
+The second link appears for PRN browser runs. The same relative paths apply
+in the CDP results upload. A configured CI upload failure fails the run.
+If a local file link opens JSON in a tab, use Save link as. Settings
+retains its settings-only upload.
+
+Compare `cpuLimit` (vCPU) with `averageVcpu` (CPU seconds per elapsed
+second). `throttled / periods` is the fraction of CPU quota periods in which
+the runner hit its limit. `throttledUsec` is the kernel's accumulated
+throttling counter delta. Neither measures service latency. Memory values
+are bytes. `memoryStartBytes` and `memoryEndBytes` bracket the window.
+`cgroupPeakBytes` covers the cgroup's lifetime and can include setup.
+`oomKills` counts out-of-memory kills during the window. Missing cgroup v2
+readings appear as unknown in HTML and null in JSON.
 
 For repeated browser journeys, `LOAD_TEST_BROWSER_CONTEXT_MODE=user`
 keeps one context per virtual user. The default `journey` starts fresh each
