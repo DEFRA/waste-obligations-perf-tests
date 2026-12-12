@@ -260,6 +260,28 @@ step, or when a step's P95 exceeds its limit: `LOAD_TEST_PRN_STEP_P95_MS` for a
 page (default 3000) and `LOAD_TEST_PRN_DOWNLOAD_P95_MS` for a file
 download, today the PRN and PERN CSV (default 10000, the team's download NFR).
 
+### Comparing browser load runs
+
+`LOAD_TEST_BROWSER_CONTEXT_MODE=journey` (default) starts a fresh browser context
+and page from the user's signed-in state for each journey. Use
+`LOAD_TEST_BROWSER_CONTEXT_MODE=user` to keep one page and context per user
+across journeys and iterations. This preserves cookies and warms the browser
+cache. A failed journey discards that context. Each user still gets a separate
+session and runs the same steps, including CSV downloads.
+
+Compare runs with the same context mode, user mix, data and runner resources.
+The HTML and JSON reports include the CPU and memory limits visible to the
+runner and the number of CPU quota periods throttled during the journey loop,
+including start jitter. These are cgroup v2 counters. Missing or unlimited
+values appear as unknown. A throttled period indicates that the runner hit its
+CPU quota at least once in that period. It does not measure time lost.
+
+Step P95 covers the action through to page readiness. TTFB P95 uses the
+final successful navigation request only. It excludes earlier redirects,
+clicks and rendering. Downloads have no navigation TTFB. Compare these
+percentiles separately and check proxy logs before attributing delays to a
+service. The two percentiles can come from different samples.
+
 Results: `results/prn-obligations-lighthouse/` (per-step `report.html`, an
 `index.html` of scores and `results.json`) and `results/prn-obligations-load/`
 (`index.html` with P50, P95, P99 and max per account and step, and
