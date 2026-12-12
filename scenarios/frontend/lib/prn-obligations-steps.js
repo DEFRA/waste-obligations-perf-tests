@@ -18,6 +18,8 @@ export function accountPaths(journey, organisationId) {
   const base = journey === 'cso' ? `/cso/${organisationId}` : `/producer/${organisationId}`
 
   return {
+    obligationsChooseYear: () => `${base}/obligations/choose-year`,
+    obligationsCsv: (year) => `${base}/obligations/prns.csv?year=${year}`,
     obligationsHome: (year) => `${base}/obligations?year=${year}`,
     complianceRecord: () => `${base}/obligations/compliance-record`,
     prnsCsv: () => `${base}/obligations/compliance-record/prns.csv`,
@@ -75,8 +77,21 @@ const obligationsJourney = {
   name: 'manage-obligations',
   steps: [
     {
+      name: 'obligations-choose-year',
+      enter: (page, ctx) => page.goto(frontendUrl(ctx.paths.obligationsChooseYear())),
+      ready: page => heading(page, /^Choose a year$/i)
+    },
+    {
       name: 'obligations-home',
-      enter: (page, ctx) => page.goto(frontendUrl(ctx.paths.obligationsHome(ctx.year))),
+      enter: async (page, ctx) => {
+        await page.getByRole('radio', { name: String(ctx.year), exact: true }).check()
+        await clickAndWait(page, page.getByRole('button', { name: 'Continue', exact: true }))
+        const actual = new URL(page.url())
+        const expected = new URL(frontendUrl(ctx.paths.obligationsHome(ctx.year)))
+        if (actual.pathname !== expected.pathname || actual.searchParams.get('year') !== String(ctx.year)) {
+          throw new Error('Year selection did not open the expected account and obligation year')
+        }
+      },
       ready: (page, ctx) => heading(page, new RegExp(`^Manage your ${ctx.year} recycling obligations`, 'i')),
       // The CSoC tile: one of the submit, view, resubmit or missed-deadline cards.
       verify: async (page) => {
@@ -137,27 +152,46 @@ const listJourney = {
       ready: (page) => heading(page, /^Accept or reject PRNs and PERNs/i)
     },
     {
-      // A file download, not a page: timed as one request with the
-      // signed-in session. With no notes for the record year the frontend
-      // shows a page saying so instead of the file.
       name: 'prns-csv-download',
       download: true,
-      fetch: async (page, ctx) => {
-        const response = await page.request.get(frontendUrl(ctx.paths.prnsCsv()))
-        const type = response.headers()['content-type'] ?? ''
-        const body = await response.text()
-
-        if (response.status() !== 200) {
-          throw new Error(`CSV download returned ${response.status()}`)
-        }
-        if (!type.includes('text/csv') && !body.includes('Download a list of all PRNs and PERNs')) {
-          throw new Error(`CSV download returned ${type} that is neither the CSV nor the empty page`)
-        }
-
-        return { contentType: type, bytes: body.length }
-      }
+      fetch: (page, ctx) => fetchPrnsCsv(page, ctx.paths.prnsCsv(), 2025, true)
+    },
+    {
+      name: 'obligations-csv-download',
+      download: true,
+      fetch: (page, ctx) => fetchPrnsCsv(page, ctx.paths.obligationsCsv(ctx.year), ctx.year, false)
     }
   ]
+}
+
+async function fetchPrnsCsv(page, path, year, record) {
+  const response = await page.request.get(frontendUrl(path), { maxRedirects: 0 })
+  try {
+    if (response.status() !== 200) throw new Error(`CSV download returned ${response.status()}`)
+    const headers = response.headers()
+    const contentType = headers['content-type'] ?? ''
+    const body = await response.body()
+    const text = body.toString('utf8')
+    if (contentType.startsWith('text/html') &&
+        text.includes('Download a list of all PRNs and PERNs') &&
+        text.includes(`You have no PRNs or PERNs issued to your ${year} recycling obligations.`)) {
+      return { skipped: `No PRNs or PERNs for ${year}` }
+    }
+    if (!contentType.startsWith('text/csv') ||
+        headers['content-disposition'] !== `attachment; filename="PRNDetail_${year}.csv"`) {
+      throw new Error(`Expected a PRN CSV attachment for ${year}`)
+    }
+    const [header, firstRow] = text.split(/\r?\n/, 2)
+    const columns = header.split(',')
+    if (!header.startsWith('PRN or PERN number,PRN or PERN,Status,') ||
+        columns.includes('Date issued') !== record || columns.includes('Obligation year') !== record ||
+        !firstRow?.trim()) {
+      throw new Error('Unexpected PRN CSV columns or missing data row')
+    }
+    return { contentType, bytes: body.length }
+  } finally {
+    await response.dispose()
+  }
 }
 
 const acceptJourney = {
@@ -292,6 +326,15 @@ export const journeys = [
   rejectJourney,
   multiSelectJourney
 ]
+
+// Seven year exports and three compliance record exports in production.
+// Use a stable user/iteration position so jitter and completion order do not alter the mix.
+export function journeyForIteration(journey, userIndex, iteration, iterationsPerUser) {
+  if (journey !== listJourney) return journey
+  const index = (userIndex - 1) * iterationsPerUser + iteration - 1
+  const download = [1, 4, 8].includes(index % 10) ? 'prns-csv-download' : 'obligations-csv-download'
+  return { ...journey, steps: journey.steps.filter(step => !step.download || step.name === download) }
+}
 
 // The page a session signs in at: the obligations home for the year.
 export function signInTarget(journey, organisationId) {
