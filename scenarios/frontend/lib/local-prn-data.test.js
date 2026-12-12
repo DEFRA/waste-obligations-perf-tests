@@ -30,7 +30,12 @@ test('group cleanup leaves unrelated snapshots untouched', async t => {
   await writeFile(path, older)
   await recoverGroupSnapshot(path)
   assert.equal(await readFile(path, 'utf8'), older)
-  await writeFile(path, JSON.stringify({ runId: 'current', container: 'different' }))
+  process.env.LOCAL_PRN_INVOCATION_ID = 'retry'
+  const stale = JSON.stringify({ runId: 'current', invocationId: 'original', container: 'different' })
+  await writeFile(path, stale)
+  await recoverGroupSnapshot(path)
+  assert.equal(await readFile(path, 'utf8'), stale)
+  await writeFile(path, JSON.stringify({ runId: 'current', invocationId: 'retry', container: 'different' }))
   await assert.rejects(recoverGroupSnapshot(path), /different database/)
   process.env.LOAD_TEST_PROFILES = 'k6,prn-obligations-lighthouse'
   await assert.rejects(recoverGroupSnapshot(path), /different database/)

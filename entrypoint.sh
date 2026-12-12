@@ -83,6 +83,9 @@ esac
 export PROFILE="$PROFILE_VALUE"
 unset LOAD_TEST_MEMBER_RESULTS LOAD_TEST_GROUP_BARRIER
 if [ "$PROFILE" = group ]; then
+  # A caller may reuse a run ID. Only this invocation may recover its snapshot.
+  LOCAL_PRN_INVOCATION_ID=$(node -e 'console.log(require("node:crypto").randomUUID())') || exit 1
+  export LOCAL_PRN_INVOCATION_ID
   node "$REPO_LOCATION/lib/profile-group.mjs" validate || exit 2
 fi
 
