@@ -8,6 +8,7 @@
 REPO_LOCATION=$(cd "$(dirname "$0")" && pwd)
 LOAD_TEST_TASK_STARTED_AT=$(node -e 'console.log(Date.now())')
 LOAD_TEST_RUN_LEASE_LIB="${REPO_LOCATION}/lib/load-test-run-lease.sh"
+if [ -n "${COMPOSE_TEST_SCENARIO:-}" ]; then export TEST_SCENARIO="$COMPOSE_TEST_SCENARIO"; fi
 
 if [ -f "${REPO_LOCATION}/env.sh" ]; then
   caller_profile="${PROFILE:-}"

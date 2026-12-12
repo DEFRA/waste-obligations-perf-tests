@@ -30,7 +30,8 @@ services:
       LOAD_TEST_CSO_PERCENTAGE:
       LOAD_TEST_THINK_MIN_MS:
       LOAD_TEST_THINK_MAX_MS:
-      TEST_SCENARIO: ${TEST_SCENARIO:-all}
+      # Leave TEST_SCENARIO from env_file or the image intact unless explicitly overridden.
+      COMPOSE_TEST_SCENARIO: ${TEST_SCENARIO:-}
     networks:
       - performance-tests
 

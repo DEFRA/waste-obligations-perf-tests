@@ -119,6 +119,10 @@ This schedules 15 CSoC and six PRN starts. The PRN override takes precedence
 over the shared browser stages. Without stage lists each browser uses its
 own fixed rate. The browser clocks start together after preparation. k6 and
 Lighthouse launch at release and keep their own durations and reporting.
+
+PRN signs in on each slot’s first scheduled turn. This spreads sign-ins
+across the run. The group waits for the browser and PRN data to be ready.
+An invalid password fails a scheduled turn after other members have started.
 Their setup time can affect actual overlap. The group waits for all members,
 links their reports under `results/group/` and fails if any member fails.
 Audit scores under load should be compared with the same mix of workloads.
