@@ -17,6 +17,7 @@ if [ -n "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
 elif [ -f "./env.sh" ]; then
   echo "env.sh file found"
   . ./env.sh
+  if [ -n "$caller_profile" ]; then export PROFILE="$caller_profile"; fi
 else
   echo "env.sh file not found"
 fi

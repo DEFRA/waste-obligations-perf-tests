@@ -3,8 +3,10 @@
 if [ -n "${LOAD_TEST_MEMBER_RESULTS:-}" ]; then
   echo "Using root group configuration"
 elif [ -f "./env.sh" ]; then
+  caller_scenario="${TEST_SCENARIO:-}"
   echo "env.sh file found"
   . ./env.sh
+  if [ -n "$caller_scenario" ]; then export TEST_SCENARIO="$caller_scenario"; fi
 else
   echo "env.sh file not found"
 fi
