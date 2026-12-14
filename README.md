@@ -79,8 +79,16 @@ the runner hit its limit. `throttledUsec` is the kernel's accumulated
 throttling counter delta. Neither measures service latency. Memory values
 are bytes. `memoryStartBytes` and `memoryEndBytes` bracket the window.
 `cgroupPeakBytes` covers the cgroup's lifetime and can include setup.
-`oomKills` counts out-of-memory kills during the window. Missing cgroup v2
-readings appear as unknown in HTML and null in JSON.
+`oomKills` counts out-of-memory kills during the window.
+
+The runner uses Linux cgroup membership and mount information to locate
+v1 or v2 counters. If a CPU or memory limit is missing or unlimited, it
+checks the ECS task metadata endpoint (v4 or v3) after sampling. A limit
+labelled **ECS task** covers the whole task, including any sidecars.
+CPU use and throttling still come from the runner's cgroup. Missing
+readings appear as unknown in HTML and null in JSON. Check `sources` for
+each measurement, `unavailable` for missing values and `diagnostics` for
+file read failures at the start and end of the run.
 
 For repeated browser journeys, `LOAD_TEST_BROWSER_CONTEXT_MODE=user`
 keeps one context per virtual user. The default `journey` starts fresh each

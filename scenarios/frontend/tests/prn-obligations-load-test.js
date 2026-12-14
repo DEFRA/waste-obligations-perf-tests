@@ -27,7 +27,7 @@ import { journeys, journeyForIteration, journeyContext, signInTarget } from '../
 import { sessionChecks } from '../lib/prn-session-checks.js'
 import { runJourney } from '../lib/prn-journey-runner.js'
 import { browserContextMode, runBrowserJourneys } from '../lib/browser-session.js'
-import { runnerSnapshot, runnerCapacity, capacityLabel } from '../lib/runner-capacity.js'
+import { runnerSnapshot, reportedCapacity, capacityLabel } from '../lib/runner-capacity.js'
 import { PrnPool } from '../lib/prn-pool.js'
 import { downloadStepNames, stepP95Thresholds, thresholdFor } from '../lib/step-thresholds.js'
 import { localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
@@ -335,7 +335,7 @@ async function main() {
     await signInUsers(browser, users, url)
     const start = await runnerSnapshot()
     const perUser = await Promise.all(users.map((user) => runUser(browser, user, url, iterationCount, contextMode)))
-    capacity = runnerCapacity(start, await runnerSnapshot())
+    capacity = await reportedCapacity(start, await runnerSnapshot())
     console.log(capacityLabel(capacity))
     rows = perUser.flat()
     rows.push(...await sessionChecks(browser, users, user => signInUsers(browser, [user], url)))
