@@ -72,10 +72,10 @@ else
 fi
 
 case "$PROFILE_VALUE" in
-  group|all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
+  group|all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load|prn-obligations-production-mix)
     ;;
   *)
-    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: group, all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load" >&2
+    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: group, all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load, prn-obligations-production-mix" >&2
     exit 2
     ;;
 esac
@@ -355,7 +355,7 @@ case "$PROFILE" in
   k6)
     run_backend
     ;;
-  lighthouse|browser-load|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
+  lighthouse|browser-load|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load|prn-obligations-production-mix)
     run_frontend
     ;;
 esac

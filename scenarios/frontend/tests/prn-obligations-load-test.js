@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 
 import { frontendResults, baseUrl, obligationYear } from '../lib/config.js'
 import { signInAt } from '../lib/auth.js'
-import { journeys, journeyForIteration, journeyContext, signInTarget } from '../lib/prn-obligations-steps.js'
+import { productionTurn, journeys, journeyForIteration, journeyContext, signInTarget } from '../lib/prn-obligations-steps.js'
 import { sessionChecks } from '../lib/prn-session-checks.js'
 import { runJourney } from '../lib/prn-journey-runner.js'
 import { browserContextMode, browserSession } from '../lib/browser-session.js'
@@ -182,11 +182,13 @@ async function runIteration(browser, user, url, stage, iteration, arrivalIndex, 
     extraHTTPHeaders: user.headers
   }, mode)
   let failed = false
-  for (const [index, journey] of journeys.entries()) {
+  const turns = process.env.PROFILE === 'prn-obligations-production-mix'
+    ? productionTurn(arrivalIndex)
+    : journeys.map(journey => journeyForIteration(journey, arrivalIndex))
+  for (const [index, journey] of turns.entries()) {
     if (index > 0) await thinkTime()
     const ctx = journeyContext(user.account.journey, user.organisationId, user.pool)
-    const selected = journeyForIteration(journey, arrivalIndex)
-    const steps = await user.session.visit(page => runJourney(page, selected, ctx, thinkTime))
+    const steps = await user.session.visit(page => runJourney(page, journey, ctx, thinkTime))
     for (const row of steps) {
       if (!row.passed && !row.skipped) {
         console.error(`[${stage} user ${user.index}] ${row.step} failed: ${row.error}`)
@@ -262,7 +264,7 @@ async function writeReport(summary, meta) {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PRN and obligations load test</title>
 <style>body{font-family:system-ui,sans-serif;margin:0;padding:24px}table{border-collapse:collapse}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}th{background:#f3f3f3}</style></head>
 <body><h1>Accept &amp; Reject PRNs and Manage Obligations: browser load test</h1>
-<p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.slotsUsed} of ${meta.users} user slots used (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} allocated organisation(s) · <a href="arrival-plan.html">${meta.planned} scheduled iterations and actual starts by stage</a> · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
+<p>${escapeHtml(meta.profile)} · ${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.slotsUsed} of ${meta.users} user slots used (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} allocated organisation(s) · <a href="arrival-plan.html">${meta.planned} scheduled iterations and actual starts by stage</a> · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
 <p><a href="load-test-results.json" download>Download PRN journey stats and timings (JSON)</a></p>
 <p>Browser load result <strong>${meta.result}</strong> · ${escapeHtml(meta.window)} · pauses ${meta.thinkTimeMs.min}–${meta.thinkTimeMs.max} ms</p>
 ${meta.failures.map(f => `<p>${escapeHtml(f.stage)} · start ${f.start} · user ${f.user} (${f.accountType}) · ${f.phase} failed</p>`).join('')}
@@ -379,6 +381,7 @@ async function main() {
     exports,
     failures,
     thinkTimeMs: thinkBounds(),
+    profile: process.env.PROFILE,
     result: failed ? 'FAIL' : 'PASS',
     window: 'Scheduled load through drain, including first sign-in per user and excluding session checks',
     startedAt,

@@ -103,9 +103,16 @@ export async function runJourney(page, journey, ctx, pause) {
 
   for (const [index, step] of journey.steps.entries()) {
     if (index > 0 && pause) await pause()
-    const result = await measureStep(page, step, ctx)
+    const reason = step.skipWhen?.(ctx)
+    const result = reason ? { passed: true, skipped: reason } : await measureStep(page, step, ctx)
     rows.push({ journey: journey.name, step: step.name, ...result })
 
+    if (result.skipped && journey.stopOnSkip) {
+      for (const remaining of journey.steps.slice(index + 1)) {
+        rows.push({ journey: journey.name, step: remaining.name, passed: true, skipped: result.skipped })
+      }
+      break
+    }
     if (!result.passed) {
       for (const notReached of journey.steps.slice(index + 1)) {
         rows.push({

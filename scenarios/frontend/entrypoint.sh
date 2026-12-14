@@ -76,10 +76,10 @@ else
 fi
 
 case "$PROFILE_VALUE" in
-  all|lighthouse|browser-load|unsubmitted-journey|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
+  all|lighthouse|browser-load|unsubmitted-journey|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load|prn-obligations-production-mix)
     ;;
   *)
-    echo "Error: unknown frontend PROFILE '$PROFILE_VALUE'. Expected one of: all, lighthouse, browser-load, unsubmitted-journey, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load" >&2
+    echo "Error: unknown frontend PROFILE '$PROFILE_VALUE'. Expected one of: all, lighthouse, browser-load, unsubmitted-journey, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load, prn-obligations-production-mix" >&2
     exit 2
     ;;
 esac
@@ -181,7 +181,7 @@ if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-lightho
   lighthouse_exit=$?
 fi
 
-if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-browser-load" ]; then
+if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-browser-load" ] || [ "$PROFILE" = "prn-obligations-production-mix" ]; then
   echo "--- PRN and obligations browser load test ---"
   echo "Using LOAD_TEST_PRN_USER_COUNT: ${LOAD_TEST_PRN_USER_COUNT:-40}"
   echo "Using LOAD_TEST_CSO_PERCENTAGE: ${LOAD_TEST_CSO_PERCENTAGE:-75}"
@@ -192,7 +192,7 @@ if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-browser
 fi
 
 case "$PROFILE" in
-  prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
+  prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load|prn-obligations-production-mix)
     {
       echo '<!doctype html><html lang="en"><meta charset="utf-8"><title>PRN and obligations performance</title>'
       echo '<h1>Accept &amp; Reject PRNs and Manage Obligations performance</h1><ul>'
