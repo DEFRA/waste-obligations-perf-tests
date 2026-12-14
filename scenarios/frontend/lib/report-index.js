@@ -152,8 +152,8 @@ export async function writeLoadTestIndex(parentResultsDir, loadTestResultsDir, {
     if (!byStep[step]) byStep[step] = { pass: [], fail: 0, ttfbs: [], dcls: [] }
     if (passed) {
       byStep[step].pass.push(elapsed)
-      if (ttfb != null) byStep[step].ttfbs.push(ttfb)
-      if (dcl != null) byStep[step].dcls.push(dcl)
+      if (Number.isFinite(ttfb) && ttfb >= 0) byStep[step].ttfbs.push(ttfb)
+      if (Number.isFinite(dcl) && dcl >= 0) byStep[step].dcls.push(dcl)
     } else {
       byStep[step].fail++
     }
