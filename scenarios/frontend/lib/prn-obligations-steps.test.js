@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import test from 'node:test'
 import { accountPaths, journeys, journeyForIteration } from './prn-obligations-steps.js'
 import { measureStep } from './prn-journey-runner.js'
@@ -97,6 +98,33 @@ test('empty-year pages are skipped and redirects, wrong years and malformed expo
     assert.equal((await measureStep(page, yearCsv, ctx)).passed, false)
     assert.ok(page.disposed)
   }
+})
+
+test('cookies timing follows the final main document after saving preferences', async () => {
+  const page = new EventEmitter()
+  const main = {}
+  function navigate(ms, frame = main) {
+    page.emit('response', {
+      status: () => 200,
+      request: () => ({ isNavigationRequest: () => true, frame: () => frame, timing: () => ({ responseStart: ms }) })
+    })
+  }
+  Object.assign(page, {
+    mainFrame: () => main,
+    goto: () => navigate(40),
+    locator: () => ({ count: () => 1, check() {} }),
+    waitForURL() {}, async waitForLoadState() {},
+    getByRole: () => ({
+      click() { navigate(700); navigate(15, {}) },
+      first: () => ({ waitFor() {} })
+    }),
+    request: { get: () => ({ status: () => 302, headers: () => ({ location: '/signed-out' }), dispose() {} }) }
+  })
+  const browser = { newContext: () => ({ newPage: () => page, close() {} }) }
+  const user = { index: 1, account: { type: 'dp' } }
+  const [cookies] = await sessionChecks(browser, [user, { ...user, index: 2 }])
+  assert.equal(cookies.passed, true, cookies.error)
+  assert.equal(cookies.ttfb, 700)
 })
 
 test('session checks stop at redirects, use independent logins and report unexpected sign-in redirects', async () => {

@@ -11,8 +11,10 @@ export async function measurePageStep(page, step, ctx) {
   let load = null
 
   const onResponse = (response) => {
-    if (response.request().isNavigationRequest() && response.status() < 300 && ttfb === null) {
-      ttfb = Math.round(response.request().timing().responseStart)
+    // A step may open a form and then navigate again when it is submitted.
+    const request = response.request()
+    if (request.isNavigationRequest() && response.status() < 300 && request.frame() === page.mainFrame()) {
+      ttfb = Math.round(request.timing().responseStart)
     }
   }
   const onDCL = () => {

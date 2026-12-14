@@ -178,6 +178,12 @@ K6_ENTRYPOINT="${BACKEND_DIR}/entrypoint.sh"
 FRONTEND_ENTRYPOINT="${FRONTEND_DIR}/entrypoint.sh"
 UNIFIED_RESULTS="${REPO_LOCATION}/results"
 
+# Frontend results persist across profiles. Only publish timings from this run.
+case "$PROFILE" in
+  k6|unsubmitted) ;;
+  *) rm -f "$FRONTEND_DIR/results/prn-obligations-load/load-test-results.json" || exit 1 ;;
+esac
+
 case "$PROFILE" in
   unsubmitted|unsubmitted-journey) ;;
   *) rm -rf "$UNIFIED_RESULTS" ;;
