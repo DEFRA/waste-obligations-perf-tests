@@ -89,6 +89,7 @@ acquire_load_test_run_lease() {
   # Group members share this lease. Their actual names are in the report.
   lease_profile="$PROFILE"
   if [ "$PROFILE" = group ]; then lease_profile=all; fi
+  if [ "$PROFILE" = prn-obligations-production-mix ]; then lease_profile=prn-obligations-browser-load; fi
 
   load_test_run_lease_request \
     POST \

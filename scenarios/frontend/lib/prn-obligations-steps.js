@@ -294,6 +294,7 @@ const chooseYearJourney = {
   steps: [
     {
       name: 'prn-choose-year',
+      skipWhen: ctx => ctx.prn ? null : 'No December waste PRN or PERN awaiting acceptance',
       optional: true,
       enter: async (page, ctx) => {
         if (ctx.prn) {
@@ -354,4 +355,78 @@ export function journeyContext(journey, organisationId, pool) {
     year: obligationYear(),
     paths: accountPaths(journey, organisationId)
   }
+}
+
+// A fixed 15-minute sample. Index by scheduled start so a slow or missed turn
+// cannot change the remaining visits. No acceptance or rejection is committed.
+const listStarts = [1, 3, 6, 8, 11, 13]
+const materials = ['Plastic', 'Aluminium', 'Paper', 'Steel', 'Wood', 'Glass', 'GlassRemelt']
+const listReady = listJourney.steps[0].ready
+
+function pageLink(direction, number, sort, material) {
+  return {
+    name: `prns-${direction}-page-${number}`,
+    enter: page => clickAndWait(page, page.locator(`.govuk-pagination__${direction} a`)),
+    ready: listReady,
+    verify(page, ctx) {
+      const params = new URL(page.url()).searchParams
+      const expected = { year: ctx.year, page: number, sort, pageSize: 20 }
+      if (material) expected.material = material
+      for (const [key, value] of Object.entries(expected)) {
+        if (params.get(key) !== String(value)) throw new Error(`PRN pagination lost ${key}`)
+      }
+    }
+  }
+}
+
+function browseList(visit) {
+  const sort = visit % 2 ? 'TonnageAscending' : 'IssuedAtAscending'
+  const filters = visit < 2 ? [] : materials.slice((visit - 2) * 2, (visit - 1) * 2)
+  const steps = [{
+    name: 'prns-list',
+    enter: (page, ctx) => page.goto(frontendUrl(ctx.paths.prns(ctx.year, { pageSize: 20 }))),
+    ready: listReady
+  }]
+  for (const material of filters) {
+    steps.push({
+      name: 'prns-list-filter-' + material,
+      enter: page => selectAndWait(page, '#filter', material, 'material'),
+      ready: listReady
+    })
+  }
+  steps.push({
+    name: 'prns-list-sort-' + sort,
+    enter: page => selectAndWait(page, '#sort', sort, 'sort'),
+    ready: listReady
+  })
+  const last = filters.length ? 2 : 6
+  for (let n = 2; n <= last; n++) steps.push(pageLink('next', n, sort, filters.at(-1)))
+  steps.push(pageLink('prev', last - 1, sort, filters.at(-1)))
+  return { name: 'browse-prns', steps }
+}
+
+const chooseAndContinue = {
+  ...chooseYearJourney,
+  stopOnSkip: true,
+  steps: [...chooseYearJourney.steps, {
+    name: 'prn-submit-year',
+    enter: async (page, ctx) => {
+      await page.locator(`input[name="acceptYear"][value="${ctx.year}"]`).check()
+      await clickAndWait(page, page.getByRole('button', { name: 'Continue', exact: true }))
+    },
+    ready: page => heading(page, /^Are you sure you want to accept this/i),
+    verify(page, ctx) {
+      const url = new URL(page.url())
+      if (!url.pathname.endsWith('/confirm-accept') || url.searchParams.get('acceptYear') !== String(ctx.year) ||
+          url.searchParams.get('year') !== String(ctx.year)) throw new Error('Unexpected acceptance year')
+    }
+  }]
+}
+
+export function productionTurn(index) {
+  const visit = listStarts.indexOf(index)
+  if (visit < 0) return [obligationsJourney]
+  const list = browseList(visit)
+  if (visit === 2) list.steps.push(listJourney.steps.find(step => step.name === 'obligations-csv-download'))
+  return visit === 4 ? [list, chooseAndContinue] : [list]
 }

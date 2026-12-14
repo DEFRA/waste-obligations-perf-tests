@@ -54,6 +54,7 @@ workload; the value is injected as `PROFILE`.
 | `prn-obligations` | Accept & Reject PRNs and Manage Obligations: Lighthouse, then browser load ([details](./scenarios/frontend/README.md#accept--reject-prns-and-manage-obligations)) |
 | `prn-obligations-lighthouse` | Those pages' Lighthouse audits only |
 | `prn-obligations-browser-load` | Those pages' browser load test only |
+| `prn-obligations-production-mix` | Standalone 15-minute read-heavy sample |
 
 Unknown profile values fail before any test work starts. `ENVIRONMENT` remains
 independent: it chooses the default target hosts, while `PROFILE` chooses the
@@ -153,6 +154,26 @@ Compare with the former four users running ten iterations each. Check for
 missed starts first. At the default five starts per minute each slot has
 48 seconds before its next turn, including sign-in on its first turn.
 Session checks run separately after the schedule drains.
+
+### Read-heavy production sample
+
+Select `PROFILE=prn-obligations-production-mix` in CDP with the same four slots
+and 75% CSO share. This standalone profile always schedules one start per
+minute for 15 minutes, regardless of the full comparison's stage settings.
+It runs the same four isolated export checks before the first scheduled start.
+
+Nine starts visit obligations. Six browse PRNs, including two visits through
+page six, four filtered visits, both ascending sorts and Previous links.
+One visit downloads the year CSV. Another submits a December note's year
+when offered and stops before acceptance. No notes are accepted or rejected.
+Use the full comparison to exercise those writes.
+
+For the first run, count frontend responses from the first stage's
+`scheduledAt` for 900 seconds. Exclude setup and post-run session checks.
+Compare the total with the observed peak of 103 responses in 15 minutes.
+Compare the route split separately with the seven-day sample of 56% obligations,
+43% PRNs and 1% CSVs. Redirects and sign-ins affect those counts. Treat this as
+a calibration run. A single scheduled CSV cannot establish a percentile trend.
 
 ### Comparing runs
 
