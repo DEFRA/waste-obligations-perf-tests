@@ -328,10 +328,9 @@ export const journeys = [
 ]
 
 // Seven year exports and three compliance record exports in production.
-// Use a stable user/iteration position so jitter and completion order do not alter the mix.
-export function journeyForIteration(journey, userIndex, iteration, iterationsPerUser) {
+// Select by scheduled start so completion order cannot change the mix.
+export function journeyForIteration(journey, index) {
   if (journey !== listJourney) return journey
-  const index = (userIndex - 1) * iterationsPerUser + iteration - 1
   const download = [1, 4, 8].includes(index % 10) ? 'prns-csv-download' : 'obligations-csv-download'
   return { ...journey, steps: journey.steps.filter(step => !step.download || step.name === download) }
 }

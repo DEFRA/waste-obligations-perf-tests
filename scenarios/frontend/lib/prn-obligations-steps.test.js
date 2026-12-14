@@ -41,16 +41,13 @@ test('the obligations picker is separate from choosing a year to accept a note',
   }
 })
 
-test('one download per user iteration, seven year exports and three records per ten', () => {
-  for (const iterations of [1, 2, 5, 10]) {
-    const selected = []
-    for (let user = 1; user <= 10 / iterations; user++) {
-      for (let iteration = 1; iteration <= iterations; iteration++) {
-        const steps = journeyForIteration(list, user, iteration, iterations).steps
-        assert.equal(steps.filter(step => step.download).length, 1)
-        selected.push(steps.at(-1))
-      }
-    }
+test('each ten scheduled starts select seven year exports and three compliance records', () => {
+  for (const offset of [0, 10]) {
+    const selected = Array.from({ length: 10 }, (_, index) => {
+      const downloads = journeyForIteration(list, offset + index).steps.filter(step => step.download)
+      assert.equal(downloads.length, 1)
+      return downloads[0]
+    })
     assert.equal(selected.filter(step => step === yearCsv).length, 7)
     assert.equal(selected.filter(step => step === recordCsv).length, 3)
   }

@@ -96,6 +96,13 @@ function reqsPerSecFloor(ratePerMin) {
   return ((ratePerMin / 60) * 0.95).toFixed(3);
 }
 
+// Rotate across the whole scenario. A new VU must not restart the query mix.
+export function pollingVariant(iterationInTest) {
+  return iterationInTest % 4;
+}
+
+// Every arrival-rate workload must deliver all scheduled starts, even when
+// its response checks tolerate some transient errors.
 export function constantThresholds(ratePerMin, p95Ms = 2000) {
   return {
     http_req_duration: [`p(95)<${p95Ms}`],
@@ -103,7 +110,7 @@ export function constantThresholds(ratePerMin, p95Ms = 2000) {
     checks: ['rate>0.99'],
     http_reqs: [`rate>=${reqsPerSecFloor(ratePerMin)}`],
     iteration_duration: ['p(95)<3000'],
-    dropped_iterations: ['count<5'],
+    dropped_iterations: ['count==0'],
   };
 }
 
@@ -112,11 +119,13 @@ export function spikeThresholds(p95Ms = 2000) {
     http_req_duration: [`p(95)<${p95Ms * 2}`],
     http_req_failed: ['rate<0.05'],
     checks: ['rate>0.9'],
+    dropped_iterations: ['count==0'],
   };
 }
 
 export const capacityThresholds = {
   checks: ['rate>0.5'],
+  dropped_iterations: ['count==0'],
 };
 
 // Soak runs for 2h — tolerate a handful of transient blips (network hiccups,
@@ -130,6 +139,6 @@ export function soakThresholds(ratePerMin, p95Ms = 1000) {
     checks: ['rate>0.995'],
     http_reqs: [`rate>=${reqsPerSecFloor(ratePerMin)}`],
     iteration_duration: ['p(95)<3000'],
-    dropped_iterations: ['count<20'],
+    dropped_iterations: ['count==0'],
   };
 }

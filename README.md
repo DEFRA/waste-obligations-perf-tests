@@ -59,6 +59,60 @@ independent: it chooses the default target hosts, while `PROFILE` chooses the
 workload. `TEST_SCENARIO` still selects a specific K6 script when the selected
 profile includes K6.
 
+### Set a repeatable load
+
+The browser tests schedule journey starts against elapsed time. A fast response
+leaves a slot free until its next turn. A slow journey can overlap the next one.
+The pool limits simultaneous work. It does not set throughput.
+
+| Workload | Default work | Change it with |
+| --- | --- | --- |
+| PRN browser | 5 full iterations/min for 15 minutes, one CSV each | `LOAD_TEST_PRN_RATE_PER_MINUTE`, `LOAD_TEST_PRN_USER_COUNT` |
+| CSoC browser | 40 submit/cancel journeys/min for 15 minutes | `LOAD_TEST_RATE_PER_MINUTE`, `LOAD_TEST_USER_COUNT` |
+| k6 | Fixed baseline or arrival rates in the selected script | `TEST_SCENARIO` |
+| Unsubmitted | Polling and optional concurrent browser work on one catalogue | `LOAD_TEST_POLL_RATE_PER_MINUTE`, `LOAD_TEST_JOURNEY_RATE_PER_MINUTE` |
+| Lighthouse | One audit per selected page and device | Select the audit profile |
+
+The PRN rate is a provisional starting point pending live traffic measurements.
+At five starts per minute the default schedules 75 iterations. The previous
+40-user, ten-iteration run scheduled 400 and could finish faster as services
+improved. Choose a different rate to repeat the same test at another load.
+A start means a whole iteration, so HTTP volume still depends on the journey.
+
+For a single browser rate set `LOAD_TEST_DURATION_MS` (default 900000).
+For separate stages, use starts per minute followed by seconds. For example,
+the following run schedules 3, 9 and 25 PRN iterations in successive stages.
+
+```sh
+export PROFILE=prn-obligations-browser-load
+export LOAD_TEST_STAGES=1@180,3@180,5@300
+./entrypoint.sh
+```
+
+Each stage starts immediately, then spaces starts evenly. A partial final
+interval counts as one start. Use whole minutes to avoid rounding. The two
+browser profiles default to 40 slots each and 1–3 seconds of random reading
+time between actions. Set `LOAD_TEST_THINK_MIN_MS` and `LOAD_TEST_THINK_MAX_MS`
+to adjust this range. These waits occupy a slot and stay outside step timers.
+The former iteration and start jitter settings no longer drive either test.
+
+Check the stage report before comparing latency. Missed starts fail a run.
+A slot may be busy, or the runner may be over half an interval late. Neither
+causes a retry burst. Peak simultaneous journeys includes work from earlier
+stages. Timing rows and outcomes belong to the stage that started the work.
+Allow time for the final journeys to finish. A few samples cannot establish
+a reliable p95. Compare like stages across repeat runs.
+
+### Four-user comparison
+
+Set `PROFILE=prn-obligations-browser-load`, `LOAD_TEST_PRN_USER_COUNT=4`,
+`LOAD_TEST_CSO_PERCENTAGE=75` and `LOAD_TEST_PRN_STAGES=4@600`.
+This schedules 40 starts over ten minutes, one per slot each minute.
+Compare with the former four users running ten iterations each. Check for
+missed starts first. At the default five starts per minute each slot has
+48 seconds before its next turn, including sign-in on its first turn.
+Session checks run separately after the schedule drains.
+
 ### Comparing runs
 
 Open the run's main HTML report and use the download links above the results.
@@ -66,9 +120,9 @@ Open the run's main HTML report and use the download links above the results.
 | Download | File under `results/` | Measurement window |
 | --- | --- | --- |
 | Runner stats for the whole profile | `runner-capacity.json` | Setup and all phases through report preparation |
-| PRN journey stats and timings | `frontend/prn-obligations-load/load-test-results.json` | `meta.capacity` covers user-start jitter and the journey loop, excluding sign-in and final session checks. `summary` and `rows` also include the separate session checks. |
+| PRN journey stats and timings | `frontend/prn-obligations-load/load-test-results.json` | `meta.capacity` covers schedule release through journey completion, including first-turn sign-ins and excluding final session checks. `summary` and `rows` also include the separate session checks. |
 
-The second link appears for PRN browser runs. The same relative paths apply
+The same relative paths apply
 in the CDP results upload. A configured CI upload failure fails the run.
 If a local file link opens JSON in a tab, use Save link as. Settings
 retains its settings-only upload.
@@ -94,7 +148,7 @@ For repeated browser journeys, `LOAD_TEST_BROWSER_CONTEXT_MODE=user`
 keeps one context per virtual user. The default `journey` starts fresh each
 time. Compare like with like because cookies and cached assets can survive
 between journeys. This affects PRN journeys and repeated CSoC iterations.
-The CSoC rate dispatcher and combined polling journeys still start fresh.
+Combined polling journeys still start fresh.
 Lighthouse still runs isolated audits. Polling, k6 and settings have no
 browser context to reuse. A one-journey allocation gains nothing from reuse.
 

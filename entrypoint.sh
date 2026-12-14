@@ -6,12 +6,54 @@
 # shot.
 
 REPO_LOCATION=$(cd "$(dirname "$0")" && pwd)
+if [ -d "$REPO_LOCATION/scenarios/frontend/results" ] &&
+   [ -n "$(find "$REPO_LOCATION/scenarios/frontend/results" -name local-prn-snapshot.json -print -quit)" ]; then
+  echo "Archive the previous LOCAL PRN snapshot before collecting frontend results" >&2
+  exit 1
+fi
 LOAD_TEST_TASK_STARTED_AT=$(node -e 'console.log(Date.now())')
 LOAD_TEST_RUN_LEASE_LIB="${REPO_LOCATION}/lib/load-test-run-lease.sh"
+# Only explicit Compose overrides take priority over service env_file settings.
+if [ -n "${COMPOSE_PROFILE:-}" ]; then export PROFILE="$COMPOSE_PROFILE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_STAGES:-}" ]; then export LOAD_TEST_STAGES="$COMPOSE_LOAD_TEST_STAGES"; fi
+if [ -n "${COMPOSE_LOAD_TEST_PRN_STAGES:-}" ]; then export LOAD_TEST_PRN_STAGES="$COMPOSE_LOAD_TEST_PRN_STAGES"; fi
+if [ -n "${COMPOSE_LOAD_TEST_PRN_RATE_PER_MINUTE:-}" ]; then export LOAD_TEST_PRN_RATE_PER_MINUTE="$COMPOSE_LOAD_TEST_PRN_RATE_PER_MINUTE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_RATE_PER_MINUTE:-}" ]; then export LOAD_TEST_RATE_PER_MINUTE="$COMPOSE_LOAD_TEST_RATE_PER_MINUTE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_DURATION_MS:-}" ]; then export LOAD_TEST_DURATION_MS="$COMPOSE_LOAD_TEST_DURATION_MS"; fi
+if [ -n "${COMPOSE_LOAD_TEST_PRN_USER_COUNT:-}" ]; then export LOAD_TEST_PRN_USER_COUNT="$COMPOSE_LOAD_TEST_PRN_USER_COUNT"; fi
+if [ -n "${COMPOSE_LOAD_TEST_USER_COUNT:-}" ]; then export LOAD_TEST_USER_COUNT="$COMPOSE_LOAD_TEST_USER_COUNT"; fi
+if [ -n "${COMPOSE_LOAD_TEST_CSO_PERCENTAGE:-}" ]; then export LOAD_TEST_CSO_PERCENTAGE="$COMPOSE_LOAD_TEST_CSO_PERCENTAGE"; fi
+if [ -n "${COMPOSE_LOAD_TEST_THINK_MIN_MS:-}" ]; then export LOAD_TEST_THINK_MIN_MS="$COMPOSE_LOAD_TEST_THINK_MIN_MS"; fi
+if [ -n "${COMPOSE_LOAD_TEST_THINK_MAX_MS:-}" ]; then export LOAD_TEST_THINK_MAX_MS="$COMPOSE_LOAD_TEST_THINK_MAX_MS"; fi
+if [ -n "${COMPOSE_TEST_SCENARIO:-}" ]; then export TEST_SCENARIO="$COMPOSE_TEST_SCENARIO"; fi
 
 if [ -f "${REPO_LOCATION}/env.sh" ]; then
+  caller_profile="${PROFILE:-}"
+  caller_scenario="${TEST_SCENARIO:-}"
   echo "Sourcing ${REPO_LOCATION}/env.sh"
+  saved_LOAD_TEST_STAGES="${LOAD_TEST_STAGES:-}"
+  saved_LOAD_TEST_PRN_STAGES="${LOAD_TEST_PRN_STAGES:-}"
+  saved_LOAD_TEST_PRN_RATE_PER_MINUTE="${LOAD_TEST_PRN_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_RATE_PER_MINUTE="${LOAD_TEST_RATE_PER_MINUTE:-}"
+  saved_LOAD_TEST_DURATION_MS="${LOAD_TEST_DURATION_MS:-}"
+  saved_LOAD_TEST_PRN_USER_COUNT="${LOAD_TEST_PRN_USER_COUNT:-}"
+  saved_LOAD_TEST_USER_COUNT="${LOAD_TEST_USER_COUNT:-}"
+  saved_LOAD_TEST_CSO_PERCENTAGE="${LOAD_TEST_CSO_PERCENTAGE:-}"
+  saved_LOAD_TEST_THINK_MIN_MS="${LOAD_TEST_THINK_MIN_MS:-}"
+  saved_LOAD_TEST_THINK_MAX_MS="${LOAD_TEST_THINK_MAX_MS:-}"
   . "${REPO_LOCATION}/env.sh"
+  if [ -n "$saved_LOAD_TEST_STAGES" ]; then export LOAD_TEST_STAGES="$saved_LOAD_TEST_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_STAGES" ]; then export LOAD_TEST_PRN_STAGES="$saved_LOAD_TEST_PRN_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_RATE_PER_MINUTE" ]; then export LOAD_TEST_PRN_RATE_PER_MINUTE="$saved_LOAD_TEST_PRN_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_RATE_PER_MINUTE" ]; then export LOAD_TEST_RATE_PER_MINUTE="$saved_LOAD_TEST_RATE_PER_MINUTE"; fi
+  if [ -n "$saved_LOAD_TEST_DURATION_MS" ]; then export LOAD_TEST_DURATION_MS="$saved_LOAD_TEST_DURATION_MS"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_USER_COUNT" ]; then export LOAD_TEST_PRN_USER_COUNT="$saved_LOAD_TEST_PRN_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_USER_COUNT" ]; then export LOAD_TEST_USER_COUNT="$saved_LOAD_TEST_USER_COUNT"; fi
+  if [ -n "$saved_LOAD_TEST_CSO_PERCENTAGE" ]; then export LOAD_TEST_CSO_PERCENTAGE="$saved_LOAD_TEST_CSO_PERCENTAGE"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MIN_MS" ]; then export LOAD_TEST_THINK_MIN_MS="$saved_LOAD_TEST_THINK_MIN_MS"; fi
+  if [ -n "$saved_LOAD_TEST_THINK_MAX_MS" ]; then export LOAD_TEST_THINK_MAX_MS="$saved_LOAD_TEST_THINK_MAX_MS"; fi
+  if [ -n "$caller_profile" ]; then export PROFILE="$caller_profile"; fi
+  if [ -n "$caller_scenario" ]; then export TEST_SCENARIO="$caller_scenario"; fi
 fi
 
 if [ -n "${PROFILE:-}" ]; then
@@ -36,7 +78,6 @@ case "$PROFILE_VALUE" in
 esac
 
 export PROFILE="$PROFILE_VALUE"
-
 runner_report="$REPO_LOCATION/lib/runner-report.mjs"
 runner_start=$(node "$runner_report") || runner_start=''
 report_capacity() {
@@ -121,13 +162,19 @@ esac
 if ! acquire_load_test_run_lease; then exit 1; fi
 load_test_lease_acquired=true
 
+# Compose mounts this directory. Clear old contents without removing the mount.
+mkdir -p "$REPO_LOCATION/results" || exit 1
+if [ -n "$(find "$REPO_LOCATION/results" -name local-prn-snapshot.json -print -quit)" ]; then
+  echo "Archive any previous LOCAL PRN snapshot before clearing results" >&2
+  exit 1
+fi
+find "$REPO_LOCATION/results" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || exit 1
+
 case "$PROFILE" in
   unsubmitted|unsubmitted-journey)
     export AUTH_TOKEN="${AUTH_TOKEN:-$(printf '%s:%s' "$WASTE_OBLIGATION_USERNAME" "$WASTE_OBLIGATION_PASSWORD" | base64 | tr -d '\n')}"
     export LOAD_TEST_USER_COUNT="${LOAD_TEST_USER_COUNT:-500}"
     export LOAD_TEST_CATALOGUE_PATH="${REPO_LOCATION}/results/polling-catalogue.json"
-    rm -rf "${REPO_LOCATION}/results"
-    mkdir -p "${REPO_LOCATION}/results"
     export LOAD_TEST_CONFIGURATION_PATH="$REPO_LOCATION/results/run-configuration.json"
     if [ "$PROFILE" = "unsubmitted-journey" ]; then
       export LOAD_TEST_API_CATALOGUE_PATH="$REPO_LOCATION/results/api-catalogue.json"
@@ -182,11 +229,6 @@ UNIFIED_RESULTS="${REPO_LOCATION}/results"
 case "$PROFILE" in
   k6|unsubmitted) ;;
   *) rm -f "$FRONTEND_DIR/results/prn-obligations-load/load-test-results.json" || exit 1 ;;
-esac
-
-case "$PROFILE" in
-  unsubmitted|unsubmitted-journey) ;;
-  *) rm -rf "$UNIFIED_RESULTS" ;;
 esac
 mkdir -p "$UNIFIED_RESULTS/backend" "$UNIFIED_RESULTS/frontend"
 
@@ -379,7 +421,6 @@ fi)
   </h2>
   <div class="summary">${frontend_count} report artifact(s). Lighthouse scores and browser-load timing reports, when selected.</div>
 </a>
-
 $(if [ "${NOTIFICATION_CAPTURE_ENABLED:-false}" = "true" ]; then
   echo '<a class="card" href="notifications/index.html"><h2>Captured notification requests</h2><div class="summary">Stub acceptance, recipients, templates and personalisation. No email sent.</div></a>'
 fi)
@@ -399,7 +440,7 @@ if [ "$CI" = "true" ]; then
       if [ -n "$S3_ENDPOINT" ]; then
         ENDPOINT_ARG="--endpoint-url=$S3_ENDPOINT"
       fi
-      if ! aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive; then
+      if ! aws $ENDPOINT_ARG s3 cp "$UNIFIED_RESULTS" "$RESULTS_OUTPUT_S3_PATH" --recursive --exclude '*local-prn-snapshot.json'; then
         echo "Results upload failed. Local reports are in $UNIFIED_RESULTS" >&2
         exit 1
       fi
