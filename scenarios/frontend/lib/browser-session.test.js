@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { browserContextMode, runBrowserJourneys } from './browser-session.js'
+import { browserContextMode, browserSession, runBrowserJourneys } from './browser-session.js'
 
 function fixture() {
   const closed = []
@@ -36,6 +36,22 @@ test('failed journeys discard the page and exceptions still close the replacemen
     throw new Error('interrupted')
   }), /interrupted/)
   assert.deepEqual(closed, [1, 2])
+})
+
+test('a CSoC user keeps one page until an iteration fails and final cleanup closes it only once', async () => {
+  const { browser, closed } = fixture()
+  const session = browserSession(browser, { storageState: 'csoc' }, 'user')
+  const pages = []
+  for (const passed of [true, true, false]) {
+    await session.visit(async page => {
+      pages.push(page.id)
+      return [{ passed: true }, { passed }]
+    })
+    assert.deepEqual(closed, passed ? [] : [1])
+  }
+  assert.deepEqual(pages, [1, 1, 1])
+  await session.close()
+  assert.deepEqual(closed, [1])
 })
 
 test('rejects an ambiguous workload', () => {

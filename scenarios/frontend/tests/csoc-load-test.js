@@ -1,4 +1,4 @@
-import { browserContextMode } from '../lib/browser-session.js'
+import { browserContextMode, browserSession } from '../lib/browser-session.js'
 import { chromium } from '@playwright/test'
 import { randomInt } from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -125,13 +125,18 @@ async function runUser(
   const startPath = isComplianceScheme
     ? frontendUrl(`/cso/${organisationId}/compliance/statement?year=${year}`)
     : frontendUrl(`/producer/${organisationId}/compliance/certificate?year=${year}`)
-  let timings = []
+  const timings = []
   let cancelledDeclarationCount = 0
   let iterationsCompleted = 0
   let journeyFailed = false
   let membershipError = null
-  let ctx
-  let page
+  const session = browserSession(browser, {
+    storageState,
+    baseURL: url,
+    ignoreHTTPSErrors: true,
+    viewport: { width: 1280, height: 720 },
+    extraHTTPHeaders: loadTestSessionHeaders(runId, userIndex)
+  }, contextMode)
   const restorationMode = 'cancel'
   let persistedOutcomeStatus = null
   let cleanupCancelledDeclarationCount = 0
@@ -149,44 +154,32 @@ async function runUser(
     }
 
     for (let iteration = 1; iteration <= iterationCount; iteration++) {
-      let iterationPassed = true
-      if (!ctx) {
-        ctx = await browser.newContext({
-          storageState,
-          baseURL: url,
-          ignoreHTTPSErrors: true,
-          viewport: { width: 1280, height: 720 },
-          extraHTTPHeaders: loadTestSessionHeaders(runId, userIndex)
-        })
-        page = await ctx.newPage()
-      }
+      const results = await session.visit(async page => {
+        const rows = []
+        for (const step of steps) {
+          const action =
+            step === steps[0]
+              ? () => page.goto(startPath)
+              : () => step.enter(page)
 
-      for (const step of steps) {
-        const action =
-          step === steps[0]
-            ? () => page.goto(startPath)
-            : () => step.enter(page)
+          const result = await measureStep(page, action, step.expectHeading)
+          rows.push({ iteration, step: step.name, ...result })
 
-        const result = await measureStep(page, action, step.expectHeading)
-        timings.push({ iteration, step: step.name, ...result })
-
-        if (result.passed) {
-          console.log(
-            `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} ${result.elapsed}ms ✓`
-          )
-        } else {
-          console.log(
-            `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} FAILED — ${result.error?.split('\n')[0]}`
-          )
-          iterationPassed = false
-          break
+          if (result.passed) {
+            console.log(
+              `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} ${result.elapsed}ms ✓`
+            )
+          } else {
+            console.log(
+              `[user ${virtualUserIndex} (${accountType}) iteration ${iteration}/${iterationCount}] ${step.name} FAILED — ${result.error?.split('\n')[0]}`
+            )
+            break
+          }
         }
-      }
-      if (contextMode === 'journey') {
-        await ctx.close().catch(error => console.warn('Browser context cleanup failed', error.message))
-        ctx = undefined
-      }
-      if (!iterationPassed) {
+        return rows
+      })
+      timings.push(...results)
+      if (results.some(row => !row.passed)) {
         journeyFailed = true
         break
       }
@@ -212,7 +205,7 @@ async function runUser(
     journeyFailed = true
     membershipError = error.message
   } finally {
-    await ctx?.close().catch(error => console.warn('Browser context cleanup failed', error.message))
+    await session.close()
     if (combinedProfile) {
       const result = await finaliseCombinedJourney({
         failed: journeyFailed,
