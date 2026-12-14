@@ -4,11 +4,16 @@ import { accountPaths, fetchPrnsCsv } from './prn-obligations-steps.js'
 const sizes = [6000, 100, 500, 3300]
 
 // Reserve separate organisations. Their notes never enter the scheduled pool.
+export function reserveExports(mix, role) {
+  const field = role === 'cso' ? 'complianceSchemeUserCount' : 'directProducerUserCount'
+  return { ...mix, userCount: mix.userCount + sizes.length, [field]: mix[field] + sizes.length }
+}
+
 export async function allocateWithExports(mix, role, { initialise = initialiseLoadTestSession, signal } = {}) {
   const field = role === 'cso' ? 'complianceSchemeUserCount' : 'directProducerUserCount'
   const list = role === 'cso' ? 'complianceSchemeAllocations' : 'directProducerAllocations'
   const session = await initialise({
-    mix: { ...mix, userCount: mix.userCount + sizes.length, [field]: mix[field] + sizes.length },
+    mix: reserveExports(mix, role),
     exportAccountType: role, signal
   })
   const exports = session[list].slice(mix[field])

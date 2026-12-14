@@ -12,6 +12,7 @@ so the workloads share one run lease.
 | `prn-obligations` | PRN and obligations audits then scheduled iterations |
 | `prn-obligations-lighthouse` | PRN and obligations audits only |
 | `prn-obligations-browser-load` | Scheduled sets of PRN and obligations journeys |
+| `group` | Run both browser loads concurrently with `LOAD_TEST_PROFILES=browser-load,prn-obligations-browser-load` |
 | `unsubmitted-journey` | Polling and submit/cancel cycles with their own eligibility and timing rules |
 
 ## What it audits
@@ -77,7 +78,7 @@ early.
 | `LOAD_TEST_CSO_PERCENTAGE` | 75 | Percentage of slots assigned to compliance schemes |
 | `LOAD_TEST_THINK_MIN_MS`, `LOAD_TEST_THINK_MAX_MS` | 1000, 3000 | Random pause between actions, in milliseconds |
 
-Without overrides, the defaults schedule 600 CSoC journeys and 75 PRN
+Without overrides, a grouped run schedules 600 CSoC journeys and 75 PRN
 iterations over the same 15 minutes. Each PRN iteration includes a CSV
 download. To test a stepped load, set the following in the root configuration.
 
@@ -89,7 +90,11 @@ Each pair specifies starts per minute and duration in seconds. This example
 schedules 2, 10 and 20 starts respectively. The first start is due at the
 beginning of each stage. A partial final interval counts as a start. The
 stage list overrides the single rate and duration for each selected browser
-load. Use `LOAD_TEST_PRN_STAGES` to override the shared stages for PRNs.
+load. In a group the same list applies to both browser members, so the
+example schedules 64 starts in total. Set `LOAD_TEST_PRN_STAGES` in the
+group configuration to give PRN a separate schedule, or clear both stage
+lists to use independent fixed rates. The runner rejects duplicate workloads,
+including a group containing both `all` and `browser-load`.
 
 Each load writes `arrival-plan.html` and `arrival-plan.json` in its own results
 directory (`load-test/` or `prn-obligations-load/`). Check planned, started,
@@ -341,7 +346,9 @@ to select a workload from the table above.
 
 The frontend keeps its pending database snapshot under
 `scenarios/frontend/.local-prn-recovery/snapshot.json`, outside report output.
-Successful restoration removes it. A failed restore retains the snapshot and prevents
+Successful restoration removes it. A group waits for child cleanup and the
+root runner retries a pending restoration for that run after the supervisor
+has stopped the processes. A failed restore retains the snapshot and prevents
 a new seed. Check that the database and run match before manually recovering.
 Older releases left `local-prn-snapshot.json` inside reports. Archive any
 such snapshot before starting a new run.

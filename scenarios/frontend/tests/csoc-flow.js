@@ -2,9 +2,9 @@ import { chromium, expect } from '@playwright/test'
 import { playAudit } from 'playwright-lighthouse'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import {
+  frontendResults,
   auditProfiles,
   baseUrl,
   csoSteps,
@@ -17,8 +17,7 @@ import { signInAs } from '../lib/auth.js'
 import { cancelExistingDeclarations } from '../lib/api-reset.js'
 import { writeIndex } from '../lib/report-index.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const RESULTS_DIR = path.resolve(__dirname, '..', 'results')
+const RESULTS_DIR = frontendResults()
 const DEBUG_PORT = lighthouseDebugPort
 const LIGHTHOUSE_ACCOUNT_TYPES = new Set(['dp', 'cso'])
 let nextDebugPort = DEBUG_PORT
