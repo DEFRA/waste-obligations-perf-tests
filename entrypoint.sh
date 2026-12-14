@@ -36,9 +36,20 @@ case "$PROFILE_VALUE" in
 esac
 
 export PROFILE="$PROFILE_VALUE"
+
+runner_report="$REPO_LOCATION/lib/runner-report.mjs"
+runner_start=$(node "$runner_report") || runner_start=''
+report_capacity() {
+  if [ -n "$runner_start" ]; then
+    node "$runner_report" "$REPO_LOCATION/results/runner-capacity.json" "$runner_start" && return
+  fi
+  echo 'Runner capacity unavailable'
+}
+
 if [ "$PROFILE" = "settings" ]; then
   mkdir -p "$REPO_LOCATION/results" || exit 1
   node "$REPO_LOCATION/lib/export-settings.mjs" "$REPO_LOCATION/results/settings.json" || exit 1
+  report_capacity
   echo "Settings written to $REPO_LOCATION/results/settings.json"
   if [ "${CI:-false}" = "true" ] && [ -n "${RESULTS_OUTPUT_S3_PATH:-}" ]; then
     if ! command -v aws >/dev/null 2>&1; then
@@ -284,6 +295,8 @@ if [ "${NOTIFICATION_CAPTURE_ENABLED:-false}" = "true" ]; then
   node "$REPO_LOCATION/lib/notification-capture.mjs" finish || notification_capture_exit=$?
 fi
 
+runner_label=$(report_capacity)
+echo "$runner_label"
 # -------- Unified index.html --------
 NOW_UTC=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
 ENV_LABEL="${ENVIRONMENT:-(unset)}"
@@ -330,6 +343,7 @@ cat >"$UNIFIED_RESULTS/index.html" <<HTML
 <body>
 <h1>waste-obligations perf results</h1>
 <p class="meta">Run at ${NOW_UTC} · ENVIRONMENT=${ENV_LABEL} · PROFILE=${PROFILE}</p>
+<p class="meta">${runner_label}</p>
 $(if [ "$PROFILE" = "unsubmitted-journey" ]; then
   api_status=pass
   [ "$api_exit" -ne 0 ] && api_status=fail
