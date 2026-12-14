@@ -138,7 +138,7 @@ export async function writeLoadTestIndex(parentResultsDir, loadTestResultsDir, {
   userStartJitterMilliseconds,
   orgId,
   users,
-  metaLabel
+  metaLabel, gates, result, capacityText, window
 }) {
   const pct = (arr, p) => {
     if (!arr.length) return null
@@ -205,6 +205,11 @@ ${fatalUsers.map((u) => `    <tr><td>${u.userIndex}</td><td>${escHtml(u.fatalErr
 <hr style="margin: 2rem 0; border: none; border-top: 1px solid #eee;">
 <h1>Load Test Results</h1>
 <p class="meta">Run at ${now} · ENVIRONMENT=${env} · ${metaLabel ? escHtml(metaLabel) : `${concurrency} parallel users · ${iterationsPerUser} iteration${iterationsPerUser === 1 ? '' : 's'} per user · up to ${userStartJitterMilliseconds}ms user-start jitter`}${contextMode ? ` · browser context ${escHtml(contextMode)}` : ''} · org ${escHtml(orgId)}${jsonLink}</p>
+${gates ? `<p>Browser load result <strong>${result}</strong> · ${escHtml(window)} · ${escHtml(capacityText)}</p>
+<h2>Journey P95</h2>
+<p>Sum of timed steps for each fully passing journey. Step percentiles below are diagnostic.</p>
+<table><thead><tr><th>Stage</th><th>Account</th><th>Journeys</th><th>P95 ms</th><th>Limit ms</th><th>Result</th></tr></thead>
+<tbody>${gates.map(g => `<tr><td>${escHtml(g.stage)}</td><td>${g.accountType}</td><td>${g.count}</td><td>${g.p95 ?? '—'}</td><td>${g.threshold}</td><td>${g.status}</td></tr>`).join('')}</tbody></table>` : ''}
 <h2>Step Summary</h2>
 <table>
   <thead>

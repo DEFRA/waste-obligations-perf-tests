@@ -1,4 +1,5 @@
 import { browserContextMode, browserSession } from '../lib/browser-session.js'
+import { runnerSnapshot, reportedCapacity, capacityLabel } from '../lib/runner-capacity.js'
 import { chromium } from '@playwright/test'
 import { randomInt } from 'node:crypto'
 import fs from 'node:fs/promises'
@@ -334,35 +335,17 @@ function computeJourneyTotalsByType(users, journeyIdField) {
   return totalsByType
 }
 
-// Fails the run when observed end-to-end journey P95 exceeds the configured
-// threshold. Journey total = sum of step elapsed values for each fully-passing
-// journey; journeys with any failed step are excluded so partial totals don't
-// deflate P95. Step-level P95 in the printed summary is informational and not
-// gated.
-function checkJourneyTotalP95Thresholds(users, journeyIdField, thresholds) {
+// Sum only fully passing journeys. Individual step P95s are diagnostic.
+export function journeyGates(users, journeyIdField, thresholds, stage = 'run') {
   const totals = computeJourneyTotalsByType(users, journeyIdField)
-  let anyExceeded = false
-  for (const type of ['dp', 'cso']) {
-    const label = type.toUpperCase()
-    const vals = totals[type].sort((a, b) => a - b)
-    if (vals.length === 0) {
-      console.log(`${label} journey P95 gate: no fully-passing journeys — skipped`)
-      continue
-    }
-    const p95 = percentile(vals, 95)
-    const threshold = thresholds[type]
-    if (p95 > threshold) {
-      console.error(
-        `${label} end-to-end journey P95 ${p95}ms exceeds ${threshold}ms threshold (n=${vals.length})`
-      )
-      anyExceeded = true
-    } else {
-      console.log(
-        `${label} end-to-end journey P95 ${p95}ms within ${threshold}ms threshold (n=${vals.length})`
-      )
-    }
-  }
-  return anyExceeded
+  return Object.entries(totals).map(([accountType, samples]) => {
+    const count = samples.length
+    const p95 = count ? percentile(samples.sort((a, b) => a - b), 95) : null
+    const threshold = thresholds[accountType]
+    const status = !count ? 'SKIPPED' : p95 > threshold ? 'FAIL' : 'PASS'
+    console.log(`${stage} ${accountType} journey P95 ${p95 ?? '—'} ms, limit ${threshold} ms (n=${count}) ${status}`)
+    return { stage, accountType, count, p95, threshold, status }
+  })
 }
 
 async function authenticate(browser, url, credentials) {
@@ -715,6 +698,8 @@ async function main() {
     let users
     let jsonPayload
     let indexMeta
+    let capacity
+    let gates = []
 
     if (combinedProfile) {
       const manifest = JSON.parse(await fs.readFile(process.env.LOAD_TEST_CATALOGUE_PATH, 'utf8'))
@@ -742,9 +727,11 @@ async function main() {
       if (outcomes.failed > 0 || run.missedSlots > 0 || run.discoveryErrors.length > 0 || run.cyclesStarted === 0) process.exitCode = 1
     } else if (ratePerMinute !== null && durationMs !== null) {
       // ── Dispatcher / arrival-rate mode ──────────────────────────────────────
+      const start = await runnerSnapshot()
       const { pool, ticks, missedTicks, completedJourneys, activeSlots } =
         await runDispatcher(browser, accounts, url, runId, year, ratePerMinute, durationMs)
 
+      capacity = await reportedCapacity(start, await runnerSnapshot())
       const meanJourneysPerSlot = Math.round(completedJourneys / pool.length) || 1
 
       users = pool.map((slot) => {
@@ -782,9 +769,7 @@ async function main() {
         console.error(`Failures on steps: ${failedSteps.map((r) => r.step).join(', ')}`)
         process.exitCode = 1
       }
-      if (checkJourneyTotalP95Thresholds(users, 'journeyIndex', journeyP95Thresholds)) {
-        process.exitCode = 1
-      }
+      gates = journeyGates(users, 'journeyIndex', journeyP95Thresholds)
 
       jsonPayload = {
         runAt,
@@ -827,6 +812,7 @@ async function main() {
           ? 0
           : randomInt(0, startJitterMilliseconds + 1)
       )
+      const start = await runnerSnapshot()
       const settled = await Promise.allSettled(
         accounts.map((account, userIndex) =>
           runUser(
@@ -842,6 +828,7 @@ async function main() {
         )
       )
 
+      capacity = await reportedCapacity(start, await runnerSnapshot())
       users = settled.map((result, userIndex) =>
         result.status === 'fulfilled'
           ? result.value
@@ -893,9 +880,7 @@ async function main() {
         )
         process.exitCode = 1
       }
-      if (checkJourneyTotalP95Thresholds(users, 'iteration', journeyP95Thresholds)) {
-        process.exitCode = 1
-      }
+      gates = journeyGates(users, 'iteration', journeyP95Thresholds)
 
       jsonPayload = {
         runAt,
@@ -921,6 +906,15 @@ async function main() {
     const effectiveMode = combinedProfile || (ratePerMinute !== null && durationMs !== null)
       ? 'journey'
       : contextMode
+    if (!combinedProfile) {
+      if (gates.some(gate => gate.status === 'FAIL')) process.exitCode = 1
+      const evidence = {
+        gates, capacity, result: process.exitCode ? 'FAIL' : 'PASS',
+        window: 'Browser load through drain, after sign-in per active account type'
+      }
+      Object.assign(jsonPayload, evidence)
+      Object.assign(indexMeta, evidence, { capacityText: capacityLabel(capacity) })
+    }
     jsonPayload.contextMode = effectiveMode
     indexMeta.contextMode = effectiveMode
     const outPath = path.join(
@@ -936,7 +930,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err) => {
   console.error(err)
   process.exitCode = 1
 })

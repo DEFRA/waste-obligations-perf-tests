@@ -267,12 +267,10 @@ function escapeHtml(value) {
 
 async function writeReport(summary, meta) {
   const cell = (value) => `<td>${value == null ? '—' : escapeHtml(value)}</td>`
-  const downloads = downloadStepNames(journeys)
   const rows = summary
     .map((entry) => {
-      const limit = thresholdFor(entry.step, meta.p95Thresholds, downloads)
-      const status = entry.failed > 0 ? 'FAIL' : entry.skipped > 0 && entry.count === 0 ? 'SKIPPED' : entry.p95 > limit ? 'FAIL (P95)' : 'PASS'
-      return `<tr>${cell(entry.accountType)}${cell(entry.journey)}${cell(entry.step)}${cell(entry.count)}${cell(entry.failed)}${cell(entry.skipped ? `${entry.skipped}: ${entry.skipReason}` : 0)}${cell(entry.p50)}${cell(entry.p95)}${cell(entry.p99)}${cell(entry.max)}${cell(entry.ttfbP95)}${cell(status)}</tr>`
+      const { status } = entry
+      return `<tr>${cell(entry.accountType)}${cell(entry.journey)}${cell(entry.step)}${cell(entry.count)}${cell(entry.failed)}${cell(entry.skipped ? `${entry.skipped}: ${entry.skipReason}` : 0)}${cell(entry.p50)}${cell(entry.p95)}${cell(entry.p99)}${cell(entry.max)}${cell(entry.ttfbP95)}${cell(entry.threshold)}${cell(status)}</tr>`
     })
     .join('\n')
 
@@ -281,10 +279,11 @@ async function writeReport(summary, meta) {
 <body><h1>Accept &amp; Reject PRNs and Manage Obligations: browser load test</h1>
 <p>${escapeHtml(meta.startedAt)} to ${escapeHtml(meta.finishedAt)} · ${escapeHtml(meta.url)} · year ${meta.year} · ${meta.users} users (${meta.directProducerUsers} DP, ${meta.complianceSchemeUsers} CSO) · ${meta.organisations} organisation(s) · ${meta.iterations} iteration(s) each · step P95 threshold ${meta.p95Thresholds.page} ms, downloads ${meta.p95Thresholds.download} ms</p>
 <p><a href="load-test-results.json" download>Download PRN journey stats and timings (JSON)</a></p>
-<p>Journey loop · browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
+<p>Browser load result <strong>${meta.result}</strong> · ${escapeHtml(meta.window)}</p>
+<p>Browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
 <p>Session checks run once after the measured load. Their timings are single samples.</p>
 <p>TTFB measures the final navigation request to first byte. Step P95 includes browser actions and page readiness. Only step P95 determines the timing result.</p>
-<table><thead><tr><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Result</th></tr></thead>
+<table><thead><tr><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Limit ms</th><th>Result</th></tr></thead>
 <tbody>${rows}</tbody></table></body></html>`
 
   await fs.writeFile(path.join(RESULTS_DIR, 'index.html'), html)
@@ -347,8 +346,18 @@ async function main() {
     }
   }
 
-  const summary = summarise(rows)
+  const downloads = downloadStepNames(journeys)
+  const summary = summarise(rows).map(entry => {
+    const threshold = thresholdFor(entry.step, p95Thresholds, downloads)
+    const status = entry.failed ? 'FAIL' : !entry.count ? 'SKIPPED' : entry.p95 > threshold ? 'FAIL (P95)' : 'PASS'
+    return { ...entry, threshold, status }
+  })
+  const failedSteps = summary.filter(entry => entry.failed)
+  const slowSteps = summary.filter(entry => entry.p95 > entry.threshold)
+  const failed = failedSteps.length > 0 || slowSteps.length > 0
   const meta = {
+    result: failed ? 'FAIL' : 'PASS',
+    window: 'Browser load through drain, after sign-in per user and excluding session checks',
     startedAt,
     finishedAt: new Date().toISOString(),
     url,
@@ -374,13 +383,9 @@ async function main() {
     )
   }
 
-  const failedSteps = summary.filter((entry) => entry.failed > 0)
-  const downloads = downloadStepNames(journeys)
-  const limitFor = (entry) => thresholdFor(entry.step, p95Thresholds, downloads)
-  const slowSteps = summary.filter((entry) => entry.p95 != null && entry.p95 > limitFor(entry))
   for (const entry of failedSteps) console.error(`FAILED: ${entry.accountType} ${entry.step} failed ${entry.failed} time(s)`)
-  for (const entry of slowSteps) console.error(`P95 BREACH: ${entry.accountType} ${entry.step} P95 ${entry.p95} ms > ${limitFor(entry)} ms`)
-  if (failedSteps.length > 0 || slowSteps.length > 0) {
+  for (const entry of slowSteps) console.error(`P95 BREACH: ${entry.accountType} ${entry.step} P95 ${entry.p95} ms > ${entry.threshold} ms`)
+  if (failed) {
     process.exitCode = 1
   }
 }

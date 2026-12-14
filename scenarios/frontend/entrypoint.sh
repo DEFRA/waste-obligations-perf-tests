@@ -76,41 +76,9 @@ check_variable "$WASTE_OBLIGATION_PASSWORD" "WASTE_OBLIGATION_PASSWORD"
 check_variable "$WASTE_OBLIGATION_SUBMITTER_ID" "WASTE_OBLIGATION_SUBMITTER_ID"
 check_variable "$WASTE_OBLIGATION_SUBMITTER_EMAIL" "WASTE_OBLIGATION_SUBMITTER_EMAIL"
 
-direct_producer_user_count=0
-compliance_scheme_user_count=0
-run_direct_producer_lighthouse=false
-run_compliance_scheme_lighthouse=false
-
-if [ "$PROFILE" = "all" ] || [ "$PROFILE" = "browser-load" ] || [ "$PROFILE" = "unsubmitted-journey" ]; then
-  check_variable "$EPR_AZURE_STUB_BASE_URL" "EPR_AZURE_STUB_BASE_URL"
-  load_test_user_counts=$(node --input-type=module -e '
-    import { loadTestUserMix } from "./lib/load-test-session.js"
-    const mix = loadTestUserMix()
-    console.log(mix.directProducerUserCount + ":" + mix.complianceSchemeUserCount)
-  ') || exit 1
-  direct_producer_user_count=${load_test_user_counts%%:*}
-  compliance_scheme_user_count=${load_test_user_counts##*:}
-fi
-
-if [ "$PROFILE" = "lighthouse" ]; then
-  run_direct_producer_lighthouse=true
-  run_compliance_scheme_lighthouse=true
-elif [ "$PROFILE" = "all" ]; then
-  [ "$direct_producer_user_count" -gt 0 ] && run_direct_producer_lighthouse=true
-  [ "$compliance_scheme_user_count" -gt 0 ] && run_compliance_scheme_lighthouse=true
-fi
-
-if [ "$run_direct_producer_lighthouse" = "true" ] || [ "$direct_producer_user_count" -gt 0 ]; then
-  check_variable "$EPR_USER_EMAIL" "EPR_USER_EMAIL"
-  check_variable "$EPR_USER_PASSWORD" "EPR_USER_PASSWORD"
-  check_variable "$EPR_ORG_ID" "EPR_ORG_ID"
-fi
-
-if [ "$run_compliance_scheme_lighthouse" = "true" ] || [ "$compliance_scheme_user_count" -gt 0 ]; then
-  check_variable "$EPR_CSO_USER_EMAIL" "EPR_CSO_USER_EMAIL"
-  check_variable "$EPR_CSO_USER_PASSWORD" "EPR_CSO_USER_PASSWORD"
-  check_variable "$WASTE_OBLIGATION_CSO_ORG_ID" "WASTE_OBLIGATION_CSO_ORG_ID"
-fi
+account_counts=$(node lib/profile-accounts.js) || exit 1
+direct_producer_user_count=${account_counts%%:*}
+compliance_scheme_user_count=${account_counts##*:}
 
 if [ "$CI" = "true" ]; then
   echo "run_id: $RUN_ID in $ENVIRONMENT"
@@ -141,8 +109,8 @@ if [ "$PROFILE" = "all" ] || [ "$PROFILE" = "browser-load" ] || [ "$PROFILE" = "
 fi
 if [ "$PROFILE" = "all" ] || [ "$PROFILE" = "lighthouse" ]; then
   echo "Using PERFORMANCE_FLOOR: ${PERFORMANCE_FLOOR:-0.5}"
-  [ "$run_direct_producer_lighthouse" = "true" ] && echo "Using Direct Producer username: $(printf '%s' "$EPR_USER_EMAIL" | cut -c1-2)***"
-  [ "$run_compliance_scheme_lighthouse" = "true" ] && echo "Using Compliance Scheme Officer username: $(printf '%s' "$EPR_CSO_USER_EMAIL" | cut -c1-2)***"
+  [ "$direct_producer_user_count" -gt 0 ] && echo "Using Direct Producer username: $(printf '%s' "$EPR_USER_EMAIL" | cut -c1-2)***"
+  [ "$compliance_scheme_user_count" -gt 0 ] && echo "Using Compliance Scheme Officer username: $(printf '%s' "$EPR_CSO_USER_EMAIL" | cut -c1-2)***"
 fi
 
 # Mirrors waste-obligations-journey-tests' default profile — the browser
@@ -153,11 +121,11 @@ fi
 
 lighthouse_exit=0
 load_test_exit=0
-if [ "$run_direct_producer_lighthouse" = "true" ] || [ "$run_compliance_scheme_lighthouse" = "true" ]; then
+if [ "$PROFILE" = "all" ] || [ "$PROFILE" = "lighthouse" ]; then
   echo "--- Lighthouse audit ---"
   lighthouse_account_types=""
-  [ "$run_direct_producer_lighthouse" = "true" ] && lighthouse_account_types="dp"
-  [ "$run_compliance_scheme_lighthouse" = "true" ] && lighthouse_account_types="${lighthouse_account_types:+$lighthouse_account_types,}cso"
+  [ "$direct_producer_user_count" -gt 0 ] && lighthouse_account_types="dp"
+  [ "$compliance_scheme_user_count" -gt 0 ] && lighthouse_account_types="${lighthouse_account_types:+$lighthouse_account_types,}cso"
   LIGHTHOUSE_ACCOUNT_TYPES="$lighthouse_account_types" node tests/csoc-flow.js
   lighthouse_exit=$?
 fi
@@ -169,18 +137,9 @@ if [ "$PROFILE" = "all" ] || [ "$PROFILE" = "browser-load" ] || [ "$PROFILE" = "
 fi
 
 # Accept & Reject PRNs and Manage Obligations pages: Lighthouse, then browser
-# load. Both use the seeded DP and CSO accounts; on ENVIRONMENT=local they add
+# load. Browser load uses the selected account mix; on ENVIRONMENT=local they add
 # notes awaiting acceptance to the PRN database first and restore it after.
-case "$PROFILE" in
-  prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load)
-    check_variable "$EPR_USER_EMAIL" "EPR_USER_EMAIL"
-    check_variable "$EPR_USER_PASSWORD" "EPR_USER_PASSWORD"
-    check_variable "$EPR_ORG_ID" "EPR_ORG_ID"
-    check_variable "$EPR_CSO_USER_EMAIL" "EPR_CSO_USER_EMAIL"
-    check_variable "$EPR_CSO_USER_PASSWORD" "EPR_CSO_USER_PASSWORD"
-    check_variable "$WASTE_OBLIGATION_CSO_ORG_ID" "WASTE_OBLIGATION_CSO_ORG_ID"
-    ;;
-esac
+
 
 if [ "$PROFILE" = "prn-obligations" ] || [ "$PROFILE" = "prn-obligations-lighthouse" ]; then
   echo "--- PRN and obligations Lighthouse audit ---"
