@@ -11,8 +11,10 @@ export async function measurePageStep(page, step, ctx) {
   let load = null
 
   const onResponse = (response) => {
-    if (response.request().isNavigationRequest() && response.status() < 300 && ttfb === null) {
-      ttfb = Math.round(response.request().timing().responseStart)
+    // A step may open a form and then navigate again when it is submitted.
+    const request = response.request()
+    if (request.isNavigationRequest() && response.status() < 300 && request.frame() === page.mainFrame()) {
+      ttfb = Math.round(request.timing().responseStart)
     }
   }
   const onDCL = () => {
@@ -61,7 +63,7 @@ export async function measurePageStep(page, step, ctx) {
   }
 }
 
-export async function measureDownloadStep(page, step, ctx) {
+export async function measureRequestStep(page, step, ctx) {
   const t0 = Date.now()
 
   try {
@@ -80,7 +82,7 @@ export async function measureDownloadStep(page, step, ctx) {
 }
 
 export function measureStep(page, step, ctx) {
-  return step.download ? measureDownloadStep(page, step, ctx) : measurePageStep(page, step, ctx)
+  return step.fetch ? measureRequestStep(page, step, ctx) : measurePageStep(page, step, ctx)
 }
 
 // Runs one journey: its setup, then each step until one fails. Returns a row

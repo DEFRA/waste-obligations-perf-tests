@@ -97,4 +97,5 @@ test('CSoC report shows context mode and p95 first byte separately from page tim
   assert.match(html, /P95 TTFB/)
   assert.match(html, /800 ms[\s\S]*41 ms[\s\S]*92 ms/)
   assert.doesNotMatch(html, /900 ms|-1 ms/)
+  assert.match(html, /load-test-example.json" download/)
 })
