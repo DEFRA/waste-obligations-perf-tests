@@ -164,7 +164,7 @@ const listJourney = {
   ]
 }
 
-async function fetchPrnsCsv(page, path, year, record) {
+export async function fetchPrnsCsv(page, path, year, record, inspect) {
   const response = await page.request.get(frontendUrl(path), { maxRedirects: 0 })
   try {
     if (response.status() !== 200) throw new Error(`CSV download returned ${response.status()}`)
@@ -188,6 +188,7 @@ async function fetchPrnsCsv(page, path, year, record) {
         !firstRow?.trim()) {
       throw new Error('Unexpected PRN CSV columns or missing data row')
     }
+    inspect?.(text)
     return { contentType, bytes: body.length }
   } finally {
     await response.dispose()

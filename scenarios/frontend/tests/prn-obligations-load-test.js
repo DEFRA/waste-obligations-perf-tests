@@ -15,6 +15,7 @@
 // organisation share its notes through one pool, so concurrent journeys never
 // accept or reject the same note.
 
+import { allocateWithExports, compareExports } from '../lib/export-comparison.js'
 import { chromium } from '@playwright/test'
 import { browserPlan, plannedStarts, runPlan, writePlan, thinkBounds, thinkTime } from '../../../lib/arrival-plan.mjs'
 import { browserDispatcher, browserRotation } from '../lib/browser-arrivals.js'
@@ -33,7 +34,6 @@ import { PrnPool } from '../lib/prn-pool.js'
 import { downloadStepNames, stepP95Thresholds, thresholdFor } from '../lib/step-thresholds.js'
 import { snapshotPath, localPrnDataEnabled, prepareLocalPrns, prnsPerAccount, restoreLocalPrns } from '../lib/local-prn-data.js'
 import {
-  initialiseLoadTestSession,
   loadTestSessionHeaders,
   loadTestUserMix
 } from '../lib/load-test-session.js'
@@ -105,8 +105,7 @@ async function mapLimited(items, limit, task) {
 // One user per organisation the load-test stub allocates for this run. Users
 // still sign in as the account's seeded login; the X-EPR-Load-Test-Session
 // header tells the stub which allocated organisation that user is acting for.
-async function usersForAllocations(accounts, mix) {
-  const { runId, directProducerAllocations, complianceSchemeAllocations } = await initialiseLoadTestSession({ mix })
+function usersForAllocations(accounts, { runId, directProducerAllocations, complianceSchemeAllocations }) {
   console.log(`Initialised load-test run ${runId}`)
 
   const accountByType = new Map(accounts.map((account) => [account.type, account]))
@@ -268,6 +267,11 @@ async function writeReport(summary, meta) {
 <p>Browser load result <strong>${meta.result}</strong> · ${escapeHtml(meta.window)} · pauses ${meta.thinkTimeMs.min}–${meta.thinkTimeMs.max} ms</p>
 ${meta.failures.map(f => `<p>${escapeHtml(f.stage)} · start ${f.start} · user ${f.user} (${f.accountType}) · ${f.phase} failed</p>`).join('')}
 <p>Browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
+${meta.exports.length ? `<h2>Fixed export comparison</h2>
+<p>One download per size before scheduled load. SLOW flags a single sample above ${meta.p95Thresholds.download} ms. Failed validation fails the run.</p>
+<table><thead><tr><th>Account</th><th>Notes</th><th>CSV rows</th><th>Bytes</th><th>ms</th><th>Result</th></tr></thead>
+<tbody>${meta.exports.map(row => `<tr>${[row.accountType, row.notes, row.rows, row.bytes, row.elapsed, row.phase ? row.status + ' ' + row.phase : row.status].map(cell).join('')}</tr>`).join('')}</tbody></table>` : ''}
+<h2>Scheduled load and session checks</h2>
 <p>Session checks run once after the measured load. Their timings are single samples.</p>
 <p>TTFB measures the final navigation request to first byte. Step P95 includes browser actions and page readiness. Only step P95 determines the timing result.</p>
 <table><thead><tr><th>Stage</th><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Limit ms</th><th>Result</th></tr></thead>
@@ -293,7 +297,9 @@ async function main() {
   await fs.mkdir(RESULTS_DIR, { recursive: true })
   console.log(`PRN and obligations load test against ${url} for ${year}: ${mix.directProducerUserCount} DP and ${mix.complianceSchemeUserCount} CSO users, ${planned} scheduled iterations`)
 
-  const users = perOrganisation ? await usersForAllocations(accounts, mix) : usersForSharedAccounts(accounts)
+  const exportAccount = accounts.find(account => account.type === 'cso') ?? accounts[0]
+  const session = perOrganisation ? await allocateWithExports(mix, exportAccount.type) : null
+  const users = session ? usersForAllocations(accounts, session) : usersForSharedAccounts(accounts)
   const budgets = noteBudgets(users, planned)
   const seeded = localPrnDataEnabled()
   if (seeded) {
@@ -312,12 +318,20 @@ async function main() {
   let stages
   let organisationCount = 0
   let capacity
+  let exports = []
 
   try {
     browser = await chromium.launch({
       headless: true,
       proxy: process.env.HTTP_PROXY ? { server: process.env.HTTP_PROXY } : undefined
     })
+    if (session) {
+      exports = await compareExports({
+        browser, signIn, account: exportAccount, runId: session.runId, allocations: session.exportAllocations,
+        year, url, limit: p95Thresholds.download
+      })
+      await fs.writeFile(path.join(RESULTS_DIR, 'export-comparison.json'), JSON.stringify(exports, null, 2))
+    }
     await preparePools(users, budgets, year)
     organisationCount = new Set(users.map((user) => user.organisationId)).size
 
@@ -360,8 +374,9 @@ async function main() {
   })
   const failedSteps = summary.filter(entry => entry.failed)
   const slowSteps = summary.filter(entry => entry.p95 > entry.threshold)
-  const failed = stages.some(stage => stage.missed || stage.failed) || failedSteps.length > 0 || slowSteps.length > 0
+  const failed = exports.some(row => row.status === 'FAIL') || stages.some(stage => stage.missed || stage.failed) || failedSteps.length > 0 || slowSteps.length > 0
   const meta = {
+    exports,
     failures,
     thinkTimeMs: thinkBounds(),
     result: failed ? 'FAIL' : 'PASS',
