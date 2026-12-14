@@ -1,3 +1,8 @@
+import { fileURLToPath } from 'node:url'
+export function frontendResults() {
+  return fileURLToPath(new URL('../results', import.meta.url))
+}
+
 // Environment → frontend base-URL resolution. Targets the CDP-internal
 // waste-obligations-frontend host so perf runs hit the same network path the
 // backend tests use. EPR_BASE_URL still overrides for environments not in

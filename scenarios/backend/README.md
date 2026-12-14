@@ -77,7 +77,7 @@ docker run --rm \
 | `get-unsubmitted-organisations/scenario-a-load.js` | 10 req/min, 3 min | One unsubmitted GET per iteration, rotating pages of 100; p(95)<2000ms |
 | `get-unsubmitted-organisations/scenario-b-stress.js` | 40 req/min, 5 min | Same paged reads; p(95)<2000ms |
 | `get-unsubmitted-organisations/spike.js` | ramp to 240 req/min over 5s, hold 10s | Same paged reads; spikeThresholds (p(95)<4000, fail<5%) |
-| `get-unsubmitted-organisations/capacity.js` | 40 → 80 → 120 req/min ramp (6 min) | Same paged reads; capacity observation only (checks>0.5) |
+| `get-unsubmitted-organisations/capacity.js` | 40 → 80 → 120 req/min ramp (6 min) | Same paged reads; checks > 0.5 and zero dropped iterations |
 
 Unsubmitted scripts use `LOAD_TEST_OBLIGATION_YEAR` (default 2026 standalone).
 For seeded data and concurrent hydration/submit/cancel activity, use the root
@@ -85,7 +85,7 @@ For seeded data and concurrent hydration/submit/cancel activity, use the root
 rounds immediately after stub initialisation, in addition to the existing
 polling and browser work. See the root README for configuration logging,
 `results/get-unsubmitted-organisations/` reports and local smoke overrides.
-Spike and capacity remain standalone selections. A/B latency gates use p95;
+Arrival-rate tests fail on any dropped iteration. Spike and capacity remain standalone selections. A/B latency gates use p95;
 checks validate successful, structurally valid responses and permit pending
 hydration metrics. Failed thresholds remain failures in the aggregate report,
 while check failures below a phase's allowed threshold are tolerated.

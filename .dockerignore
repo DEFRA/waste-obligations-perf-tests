@@ -5,3 +5,11 @@ Dockerfile
 .husky
 jmeter.log
 reports/
+
+# Keep local targets, credentials and previous reports out of runner images.
+**/env.sh
+**/.env
+**/node_modules
+**/results
+**/logs
+**/.local-prn-recovery
