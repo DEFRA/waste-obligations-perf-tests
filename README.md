@@ -505,3 +505,36 @@ information providers in the public sector to license the use and re-use of thei
 licence.
 
 It is designed to encourage use and re-use of information freely and flexibly, with only a few conditions.
+
+### Fixed export comparison on each CDP PRN browser run
+
+Deploy [Azure stub #93](https://github.com/DEFRA/epr-azure-stub/pull/93)
+first. Every allocated PRN browser run reserves four additional organisations
+of the CSO role (DP for producer-only runs). No extra credentials or global
+stub settings are needed. These allocations are separate from scheduled users.
+LOCAL uses a shared SQL database and cannot supply this comparison.
+
+Before starting the schedule, the runner signs in separately for each size
+and downloads the current compliance year's obligations CSV once in this order.
+
+| Notes across years | Expected unique CSV rows | API pages at 100 notes per page before year filtering |
+| ---: | ---: | ---: |
+| 6,000 | 4,800 | 60 |
+| 100 | 80 | 1 |
+| 500 | 400 | 5 |
+| 3,300 | 2,640 | 33 |
+
+The input sizes stay fixed when the API changes its filters or page size.
+Use the current compliance year. Compare the same account type and runner
+size. The HTML report and `meta.exports` in the journey JSON show elapsed
+milliseconds, bytes and validated rows. `export-comparison.json` is written
+before scheduled load. A missing allocation, sign-in failure, missing CSV,
+duplicate number, wrong year or incorrect row count fails the comparison.
+A single sample above the download limit is marked SLOW. Scheduled step
+P95 remains independent. Repeat runs before drawing conclusions about latency.
+
+Measure scheduled traffic from the first stage release through drain. Exclude
+the four comparison exports and their sign-ins when comparing with earlier
+runs. To measure actual API pages, match each frontend CSV response to API
+requests by trace ID in OpenSearch. Page counts in the table are historical
+expectations, not measurements or pass criteria.
