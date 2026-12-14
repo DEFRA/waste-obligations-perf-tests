@@ -20,8 +20,8 @@ function loadTestStubBaseUrl() {
 
 // `countVariable` lets a load test read its own user count (the PRN test reads
 // LOAD_TEST_PRN_USER_COUNT) without changing the CSoC test's.
-export function loadTestUserMix({ countVariable = 'LOAD_TEST_USER_COUNT' } = {}) {
-  const raw = process.env[countVariable] ?? '40'
+export function loadTestUserMix({ countVariable = 'LOAD_TEST_USER_COUNT', env = process.env } = {}) {
+  const raw = env[countVariable] ?? '40'
   const userCount = Number(raw)
 
   if (!Number.isInteger(userCount) || userCount < 1) {
@@ -30,7 +30,7 @@ export function loadTestUserMix({ countVariable = 'LOAD_TEST_USER_COUNT' } = {})
     )
   }
 
-  const percentageRaw = process.env.LOAD_TEST_CSO_PERCENTAGE ?? '75'
+  const percentageRaw = env.LOAD_TEST_CSO_PERCENTAGE ?? '75'
   const complianceSchemePercentage = Number(percentageRaw)
 
   if (
