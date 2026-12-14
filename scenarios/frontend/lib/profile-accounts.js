@@ -3,7 +3,8 @@ import { loadTestUserMix } from './load-test-session.js'
 
 export function profileAccounts(profile, env = process.env) {
   const prn = profile.startsWith('prn-obligations')
-  const both = ['lighthouse', 'prn-obligations', 'prn-obligations-lighthouse'].includes(profile)
+  const both = (profile === 'lighthouse' && env.LOAD_TEST_AUDIT_FROM_ALL !== 'true') ||
+    ['prn-obligations', 'prn-obligations-lighthouse'].includes(profile)
   const mix = both
     ? { directProducerUserCount: 1, complianceSchemeUserCount: 1 }
     : loadTestUserMix({ countVariable: prn ? 'LOAD_TEST_PRN_USER_COUNT' : 'LOAD_TEST_USER_COUNT', env })

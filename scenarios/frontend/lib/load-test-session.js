@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 const loadTestSessionPath =
@@ -94,6 +96,18 @@ export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signa
     directProducerUserCount,
     userCount
   } = mix
+  const dir = process.env.LOAD_TEST_GROUP_BARRIER
+  if (dir) {
+    const file = join(dir, process.env.PROFILE + '.json')
+    if (existsSync(file)) {
+      const session = JSON.parse(readFileSync(file, 'utf8'))
+      if (session.runId !== runId || session.directProducerAllocations.length !== directProducerUserCount ||
+          session.complianceSchemeAllocations.length !== complianceSchemeUserCount) {
+        throw new Error('Group allocations do not match the requested browser pool')
+      }
+      return session
+    }
+  }
   const response = await fetch(`${loadTestStubBaseUrl()}${loadTestSessionPath}`, {
     signal,
     method: 'POST',

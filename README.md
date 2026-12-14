@@ -43,6 +43,7 @@ workload; the value is injected as `PROFILE`.
 
 | `PROFILE` | Runs |
 | --- | --- |
+| `group` | Run selected profiles together with separate reports |
 | `all` (default) | K6, Lighthouse, then browser load |
 | `k6` | K6 only |
 | `lighthouse` | Direct Producer and Compliance Scheme Officer Lighthouse audits |
@@ -103,6 +104,46 @@ stages. Timing rows and outcomes belong to the stage that started the work.
 Allow time for the final journeys to finish. A few samples cannot establish
 a reliable p95. Compare like stages across repeat runs.
 
+### Run profiles together
+
+```sh
+export PROFILE=group
+export LOAD_TEST_PROFILES=browser-load,prn-obligations-browser-load,k6
+export TEST_SCENARIO=get-obligations/scenario-a-load.js
+export LOAD_TEST_STAGES=5@60,10@60
+export LOAD_TEST_PRN_STAGES=1@60,5@60
+./entrypoint.sh
+```
+
+This schedules 15 CSoC and six PRN starts. The PRN override takes precedence
+over the shared browser stages. Without stage lists each browser uses its
+own fixed rate. The browser clocks start together after preparation. k6 and
+Lighthouse launch at release and keep their own durations and reporting.
+
+PRN signs in on each slot’s first scheduled turn. This spreads sign-ins
+across the run. The group waits for the browser and PRN data to be ready.
+An invalid password fails a scheduled turn after other members have started.
+Their setup time can affect actual overlap. The group waits for all members,
+links their reports under `results/group/` and fails if any member fails.
+Audit scores under load should be compared with the same mix of workloads.
+
+Choose at least two workloads. The five members are `k6`, `lighthouse`,
+`browser-load`, `prn-obligations-lighthouse` and `prn-obligations-browser-load`.
+Within a group, `all` expands to the first three and `prn-obligations` to
+the last two. Duplicate members after expansion fail before acquiring a lease.
+The standalone composite profiles still run sequentially. In either mode,
+`all` audits only account types present in the CSoC mix. Explicit `lighthouse`
+audits both roles. Missing credentials stop the group before release.
+Capacity readings include all workloads sharing the runner during the
+measurement window. They cannot isolate CPU or memory used by one member.
+
+The group uses one existing `all` lease with separate stub allocations for
+each browser pool. On LOCAL, PRN audits and load share mutable notes, so
+run that pair sequentially. The unsubmitted profiles own a growing catalogue
+and a separate deadline. Use `unsubmitted-journey` for concurrent API,
+polling and browser work. Neither polling profile can join a second group.
+Settings exports and nested groups are also excluded.
+
 ### Four-user comparison
 
 Set `PROFILE=prn-obligations-browser-load`, `LOAD_TEST_PRN_USER_COUNT=4`,
@@ -122,7 +163,7 @@ Open the run's main HTML report and use the download links above the results.
 | Runner stats for the whole profile | `runner-capacity.json` | Setup and all phases through report preparation |
 | PRN journey stats and timings | `frontend/prn-obligations-load/load-test-results.json` | `meta.capacity` covers schedule release through journey completion, including first-turn sign-ins and excluding final session checks. `summary` and `rows` also include the separate session checks. |
 
-The same relative paths apply
+For grouped PRN runs the second link points to `group/prn-obligations-browser-load/prn-obligations-load/load-test-results.json`. The same relative paths apply
 in the CDP results upload. A configured CI upload failure fails the run.
 If a local file link opens JSON in a tab, use Save link as. Settings
 retains its settings-only upload.

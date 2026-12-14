@@ -140,6 +140,7 @@ export async function prepareLocalPrns(accounts, { count, year, snapshotPath }) 
   const snapshot = {
     container: CONTAINER,
     runId: process.env.EPR_LOAD_TEST_RUN_ID,
+    invocationId: process.env.LOCAL_PRN_INVOCATION_ID,
     organisationIds,
     prns: readRows(
       `SELECT Id, PrnStatusId, StatusUpdatedOn, ObligationYear, LastUpdatedBy, LastUpdatedDate
@@ -186,4 +187,18 @@ COMMIT;`)
 
   await fs.unlink(snapshotPath)
   return snapshot.prns.length
+}
+
+// Called only after the run supervisor has reaped the group. Never replay
+// a snapshot belonging to another run or database.
+export async function recoverGroupSnapshot(path = snapshotPath) {
+  if (!localPrnDataEnabled() || !process.env.EPR_LOAD_TEST_RUN_ID) return
+  const { groupMembers } = await import('../../../lib/profile-group.mjs')
+  const members = groupMembers(process.env.LOAD_TEST_PROFILES)
+  if (!members.includes('prn-obligations-browser-load') && !members.includes('prn-obligations-lighthouse')) return
+  const snapshot = JSON.parse(await fs.readFile(path, 'utf8'))
+  if (snapshot.runId !== process.env.EPR_LOAD_TEST_RUN_ID) return
+  if (!process.env.LOCAL_PRN_INVOCATION_ID || snapshot.invocationId !== process.env.LOCAL_PRN_INVOCATION_ID) return
+  if (snapshot.container !== CONTAINER) throw new Error('Pending LOCAL PRN snapshot belongs to a different database')
+  await restoreLocalPrns(path)
 }

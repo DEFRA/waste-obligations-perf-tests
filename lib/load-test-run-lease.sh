@@ -85,11 +85,15 @@ acquire_load_test_run_lease() {
   LOAD_TEST_RUN_LEASE_DURATION_SECONDS=$(load_test_run_lease_duration) || return 1
   EPR_LOAD_TEST_RUN_ID=$(load_test_run_lease_id) || return 1
   export EPR_LOAD_TEST_RUN_ID
+  # The existing stub recognises all as the multi-workload lease.
+  # Group members share this lease. Their actual names are in the report.
+  lease_profile="$PROFILE"
+  if [ "$PROFILE" = group ]; then lease_profile=all; fi
 
   load_test_run_lease_request \
     POST \
     "$LOAD_TEST_RUN_LEASE_BASE_URL/admin/load-test-runs" \
-    "{\"runId\":\"$EPR_LOAD_TEST_RUN_ID\",\"profile\":\"$PROFILE\",\"leaseDurationSeconds\":$LOAD_TEST_RUN_LEASE_DURATION_SECONDS}" \
+    "{\"runId\":\"$EPR_LOAD_TEST_RUN_ID\",\"profile\":\"$lease_profile\",\"leaseDurationSeconds\":$LOAD_TEST_RUN_LEASE_DURATION_SECONDS}" \
     || return 1
 
   case "$LOAD_TEST_RUN_LEASE_STATUS" in
