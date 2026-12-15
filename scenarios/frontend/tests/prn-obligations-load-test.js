@@ -252,7 +252,9 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 }
 
-async function writeReport(summary, meta) {
+export async function writeReport(summary, meta, timings, session, directory = RESULTS_DIR) {
+  meta = { ...meta, prnLatency: session?.prnLatency ?? 'off' }
+  await fs.writeFile(path.join(directory, 'load-test-results.json'), JSON.stringify({ meta, summary, rows: timings }, null, 2))
   const cell = (value) => `<td>${value == null ? '—' : escapeHtml(value)}</td>`
   const rows = summary
     .map((entry) => {
@@ -268,6 +270,7 @@ async function writeReport(summary, meta) {
 <p><a href="load-test-results.json" download>Download PRN journey stats and timings (JSON)</a></p>
 <p>Browser load result <strong>${meta.result}</strong> · ${escapeHtml(meta.window)} · pauses ${meta.thinkTimeMs.min}–${meta.thinkTimeMs.max} ms</p>
 ${meta.failures.map(f => `<p>${escapeHtml(f.stage)} · start ${f.start} · user ${f.user} (${f.accountType}) · ${f.phase} failed</p>`).join('')}
+<p>Azure stub PRN latency: ${escapeHtml(meta.prnLatency)}</p>
 <p>Browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
 ${meta.exports.length ? `<h2>Fixed export comparison</h2>
 <p>One download per size before scheduled load. SLOW flags a single sample above ${meta.p95Thresholds.download} ms. Failed validation fails the run.</p>
@@ -279,7 +282,15 @@ ${meta.exports.length ? `<h2>Fixed export comparison</h2>
 <table><thead><tr><th>Stage</th><th>Account</th><th>Journey</th><th>Step</th><th>Timed</th><th>Failed</th><th>Skipped</th><th>P50 ms</th><th>P95 ms</th><th>P99 ms</th><th>Max ms</th><th>TTFB P95 ms</th><th>Limit ms</th><th>Result</th></tr></thead>
 <tbody>${rows}</tbody></table></body></html>`
 
-  await fs.writeFile(path.join(RESULTS_DIR, 'index.html'), html)
+  await fs.writeFile(path.join(directory, 'index.html'), html)
+}
+
+export async function prnSession(mix, role, env = process.env) {
+  if (env.ENVIRONMENT !== 'local') return allocateWithExports(mix, role)
+  if (env.LOAD_TEST_PRN_LATENCY) {
+    throw new Error('LOAD_TEST_PRN_LATENCY requires Azure stub allocations. Unset it for LOCAL.')
+  }
+  return null
 }
 
 async function main() {
@@ -292,7 +303,6 @@ async function main() {
   const p95Thresholds = stepP95Thresholds()
   const accounts = accountsForMix(mix)
   // LOCAL has no load-test allocations: its PRNs live in the real PRN database.
-  const perOrganisation = process.env.ENVIRONMENT !== 'local'
   const startedAt = new Date().toISOString()
 
   await fs.rm(RESULTS_DIR, { recursive: true, force: true })
@@ -300,7 +310,9 @@ async function main() {
   console.log(`PRN and obligations load test against ${url} for ${year}: ${mix.directProducerUserCount} DP and ${mix.complianceSchemeUserCount} CSO users, ${planned} scheduled iterations`)
 
   const exportAccount = accounts.find(account => account.type === 'cso') ?? accounts[0]
-  const session = perOrganisation ? await allocateWithExports(mix, exportAccount.type) : null
+  const session = await prnSession(mix, exportAccount.type)
+  const prnLatency = session?.prnLatency ?? 'off'
+  console.log(`Azure stub PRN latency: ${prnLatency}`)
   const users = session ? usersForAllocations(accounts, session) : usersForSharedAccounts(accounts)
   const budgets = noteBudgets(users, planned)
   const seeded = localPrnDataEnabled()
@@ -400,8 +412,7 @@ async function main() {
     p95Thresholds
   }
 
-  await fs.writeFile(path.join(RESULTS_DIR, 'load-test-results.json'), JSON.stringify({ meta, summary, rows }, null, 2))
-  await writeReport(summary, meta)
+  await writeReport(summary, meta, rows, session)
 
   console.log('\nStep                                   Account  Timed  Failed  Skipped   P50    P95    Max')
   for (const entry of summary) {
