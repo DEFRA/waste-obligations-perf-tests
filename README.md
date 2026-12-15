@@ -215,8 +215,8 @@ these generated files out of Git. No test is started or reconfigured.
 
 The HTML opens offline. It shows completed tasks, scheduled starts per
 minute, accounts used and waiting times at the busiest stage. The report
-adds starts across workloads only when their rates, start times and durations
-match. Starts per minute describe demand, not concurrent users.
+adds starts across workloads only when their rates, task counts and durations
+match and their recorded start times are within one millisecond. Starts per minute describe demand, not concurrent users.
 
 For each stage, the report takes the nearest-rank 95th percentile of the
 successful observations in each activity. It pools recycling note page
