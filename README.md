@@ -213,11 +213,24 @@ output files. The CLI processes raw timings in memory and saves only the
 HTML, `browser-summary.json` (current) and `baseline-summary.json`. Keep
 these generated files out of Git. No test is started or reconfigured.
 
-The HTML opens offline. Expand a workload to see sample counts, matched
-step P95s and changes in milliseconds and percentages. Positive timing changes
-mean slower responses. The PRN charts show the highest step P95 for each
-category. The slowest step can differ between runs. Fixed CSV checks are
-single observations before load.
+The HTML opens offline. It shows completed tasks, scheduled starts per
+minute, accounts used and waiting times at the busiest stage. The report
+adds starts across workloads only when their rates, start times and durations
+match. Starts per minute describe demand, not concurrent users.
+
+For each stage, the report takes the nearest-rank 95th percentile of the
+successful observations in each activity. It pools recycling note page
+actions separately from downloads. For a declaration it adds the page
+times in each successful journey, excluding pauses. These summaries do
+not replace the test's per-account and per-action checks. Each fixed file
+download is a single observation before load.
+
+Expand the individual actions and choose a stage and account type to
+compare timings in milliseconds. Positive changes mean longer waits.
+Choose an action to see sample counts, median times, targets and time to
+first byte where recorded. These are browser actions, which may involve
+several requests. Earlier summaries may lack the underlying measurements
+needed for combined timings or the account split.
 
 Use the same scheduled browser profile, group members, year, account pools,
 stage schedule, browser context and pauses. Differences suppress timing
