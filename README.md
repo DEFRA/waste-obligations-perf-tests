@@ -213,7 +213,8 @@ output files. The CLI processes raw timings in memory and saves only the
 HTML, `browser-summary.json` (current) and `baseline-summary.json`. Keep
 these generated files out of Git. No test is started or reconfigured.
 
-The standalone HTML compares two runs offline. It contains no scripts, file
+The standalone HTML compares two runs offline. The Previous and Current
+links open the original CDP runs when the run IDs are available. It contains no scripts, file
 controls or embedded JSON. It shows completed tasks, scheduled starts per
 minute, accounts used and waiting times at the busiest stage. The report
 adds starts across workloads only when their rates, task counts and durations
