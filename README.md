@@ -225,11 +225,12 @@ times in each successful journey, excluding pauses. These summaries do
 not replace the test's per-account and per-action checks. Each fixed file
 download is a single observation before load.
 
-Expand the individual actions and choose a stage and account type to
-compare timings in milliseconds. Positive changes mean longer waits.
-Choose an action to see sample counts, median times, targets and time to
-first byte where recorded. These are browser actions, which may involve
-several requests. Earlier summaries may lack the underlying measurements
+Expand **Timings and sample counts by stage** to see all actions in test
+order, grouped by stage and account type. The change is the current 95th
+percentile minus the previous one in milliseconds. Positive values mean
+longer waits. When sample counts or targets differ, the previous value
+appears below the current one. A browser action can involve several requests.
+Earlier summaries may lack the underlying measurements
 needed for combined timings or the account split.
 
 Use the same scheduled browser profile, group members, year, account pools,
