@@ -198,6 +198,43 @@ a calibration run. A single scheduled CSV cannot establish a percentile trend.
 
 ### Comparing runs
 
+With the Defra VPN connected, use the repository's Node version to compare
+two completed CDP runs. Supply the **current run first**, then the baseline.
+Copy the URLs from the suite's run pages or the top-level perf-test reports.
+
+```sh
+node lib/browser-report.mjs "$CURRENT_RUN_URL" "$BASELINE_RUN_URL"
+```
+
+The command prints the absolute path to `browser-report.html`. The default
+directory is `reports/<current-id>-vs-<baseline-id>/`. An optional third
+argument sets the output directory. Repeating a comparison replaces its
+output files. The CLI processes raw timings in memory and saves only the
+HTML, `browser-summary.json` (current) and `baseline-summary.json`. Keep
+these generated files out of Git. No test is started or reconfigured.
+
+The HTML opens offline. Expand a workload to see sample counts, matched
+step P95s and changes in milliseconds and percentages. Positive timing changes
+mean slower responses. The PRN charts show the highest step P95 for each
+category. The slowest step can differ between runs. Fixed CSV checks are
+single observations before load.
+
+Use the same scheduled browser profile, group members, year, account pools,
+stage schedule, browser context and pauses. Differences suppress timing
+deltas. Changes in Azure latency are shown so you can compare latency modes.
+Check service deployments separately. Earlier runs without stages and
+runs that failed preparation cannot be compared.
+
+To reproduce a comparison without network access, pass saved summaries
+or results directories in the local argument order below. Omit the last
+argument to inspect a single run.
+
+```sh
+node lib/browser-report.mjs current.json reports/comparison baseline.json
+```
+
+#### Individual result downloads
+
 Open the run's main HTML report and use the download links above the results.
 
 | Download | File under `results/` | Measurement window |
