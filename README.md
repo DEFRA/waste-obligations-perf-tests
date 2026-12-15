@@ -213,7 +213,8 @@ output files. The CLI processes raw timings in memory and saves only the
 HTML, `browser-summary.json` (current) and `baseline-summary.json`. Keep
 these generated files out of Git. No test is started or reconfigured.
 
-The HTML opens offline. It shows completed tasks, scheduled starts per
+The standalone HTML compares two runs offline. It contains no scripts, file
+controls or embedded JSON. It shows completed tasks, scheduled starts per
 minute, accounts used and waiting times at the busiest stage. The report
 adds starts across workloads only when their rates, task counts and durations
 match and their recorded start times are within one millisecond. Starts per minute describe demand, not concurrent users.
@@ -240,8 +241,7 @@ Check service deployments separately. Earlier runs without stages and
 runs that failed preparation cannot be compared.
 
 To reproduce a comparison without network access, pass saved summaries
-or results directories in the local argument order below. Omit the last
-argument to inspect a single run.
+or results directories in the local argument order below.
 
 ```sh
 node lib/browser-report.mjs current.json reports/comparison baseline.json
