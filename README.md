@@ -105,6 +105,27 @@ stages. Timing rows and outcomes belong to the stage that started the work.
 Allow time for the final journeys to finish. A few samples cannot establish
 a reliable p95. Compare like stages across repeat runs.
 
+### Opt in to Azure PRN latency
+
+Leave `LOAD_TEST_PRN_LATENCY` unset for the undelayed baseline. Set it to
+`lower` or `higher` to replay one of two observed 60-page PRN search
+sequences in the Azure stub. The recorded delays add about 4.9 or 12.3
+seconds across 60 pages. Both modes add 7 ms per detail read and 64 ms
+per status request. Page-size-100 searches during setup also incur delay.
+Other page sizes, calculations and sign-in are unchanged.
+
+Deploy the supporting Azure stub first. The PRN browser workload requests
+the mode during session allocation, including in `group` and the standalone
+production mix. Setup fails if the stub does not confirm the request.
+LOCAL uses a real PRN database and cannot simulate these delays.
+Standalone CSoC runs do not request latency. Check the PRN HTML report
+and `meta.prnLatency` in the raw timings for the confirmed mode.
+
+Keep the stages, user pools and thresholds unchanged when comparing runs.
+The higher trace alone exceeds the default 10-second large download limit.
+Check missed starts as well as step timings. Remove the setting to return
+to the undelayed baseline.
+
 ### Run profiles together
 
 ```sh

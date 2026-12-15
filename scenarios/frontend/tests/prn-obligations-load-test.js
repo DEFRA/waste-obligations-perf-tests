@@ -268,6 +268,7 @@ async function writeReport(summary, meta) {
 <p><a href="load-test-results.json" download>Download PRN journey stats and timings (JSON)</a></p>
 <p>Browser load result <strong>${meta.result}</strong> · ${escapeHtml(meta.window)} · pauses ${meta.thinkTimeMs.min}–${meta.thinkTimeMs.max} ms</p>
 ${meta.failures.map(f => `<p>${escapeHtml(f.stage)} · start ${f.start} · user ${f.user} (${f.accountType}) · ${f.phase} failed</p>`).join('')}
+<p>Azure stub PRN latency: ${escapeHtml(meta.prnLatency)}</p>
 <p>Browser context per ${escapeHtml(meta.contextMode)} · ${escapeHtml(capacityLabel(meta.capacity))}</p>
 ${meta.exports.length ? `<h2>Fixed export comparison</h2>
 <p>One download per size before scheduled load. SLOW flags a single sample above ${meta.p95Thresholds.download} ms. Failed validation fails the run.</p>
@@ -300,7 +301,12 @@ async function main() {
   console.log(`PRN and obligations load test against ${url} for ${year}: ${mix.directProducerUserCount} DP and ${mix.complianceSchemeUserCount} CSO users, ${planned} scheduled iterations`)
 
   const exportAccount = accounts.find(account => account.type === 'cso') ?? accounts[0]
+  if (!perOrganisation && process.env.LOAD_TEST_PRN_LATENCY) {
+    throw new Error('LOAD_TEST_PRN_LATENCY requires Azure stub allocations. Unset it for LOCAL.')
+  }
   const session = perOrganisation ? await allocateWithExports(mix, exportAccount.type) : null
+  const prnLatency = session?.prnLatency ?? 'off'
+  console.log(`Azure stub PRN latency: ${prnLatency}`)
   const users = session ? usersForAllocations(accounts, session) : usersForSharedAccounts(accounts)
   const budgets = noteBudgets(users, planned)
   const seeded = localPrnDataEnabled()
@@ -378,6 +384,7 @@ async function main() {
   const slowSteps = summary.filter(entry => entry.p95 > entry.threshold)
   const failed = exports.some(row => row.status === 'FAIL') || stages.some(stage => stage.missed || stage.failed) || failedSteps.length > 0 || slowSteps.length > 0
   const meta = {
+    prnLatency,
     exports,
     failures,
     thinkTimeMs: thinkBounds(),

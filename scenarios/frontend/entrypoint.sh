@@ -19,6 +19,7 @@ elif [ -f "./env.sh" ]; then
   saved_LOAD_TEST_PROFILES="${LOAD_TEST_PROFILES:-}"
   saved_LOAD_TEST_STAGES="${LOAD_TEST_STAGES:-}"
   saved_LOAD_TEST_PRN_STAGES="${LOAD_TEST_PRN_STAGES:-}"
+  saved_LOAD_TEST_PRN_LATENCY="${LOAD_TEST_PRN_LATENCY:-}"
   saved_LOAD_TEST_PRN_RATE_PER_MINUTE="${LOAD_TEST_PRN_RATE_PER_MINUTE:-}"
   saved_LOAD_TEST_RATE_PER_MINUTE="${LOAD_TEST_RATE_PER_MINUTE:-}"
   saved_LOAD_TEST_DURATION_MS="${LOAD_TEST_DURATION_MS:-}"
@@ -31,6 +32,7 @@ elif [ -f "./env.sh" ]; then
   if [ -n "$saved_LOAD_TEST_PROFILES" ]; then export LOAD_TEST_PROFILES="$saved_LOAD_TEST_PROFILES"; fi
   if [ -n "$saved_LOAD_TEST_STAGES" ]; then export LOAD_TEST_STAGES="$saved_LOAD_TEST_STAGES"; fi
   if [ -n "$saved_LOAD_TEST_PRN_STAGES" ]; then export LOAD_TEST_PRN_STAGES="$saved_LOAD_TEST_PRN_STAGES"; fi
+  if [ -n "$saved_LOAD_TEST_PRN_LATENCY" ]; then export LOAD_TEST_PRN_LATENCY="$saved_LOAD_TEST_PRN_LATENCY"; fi
   if [ -n "$saved_LOAD_TEST_PRN_RATE_PER_MINUTE" ]; then export LOAD_TEST_PRN_RATE_PER_MINUTE="$saved_LOAD_TEST_PRN_RATE_PER_MINUTE"; fi
   if [ -n "$saved_LOAD_TEST_RATE_PER_MINUTE" ]; then export LOAD_TEST_RATE_PER_MINUTE="$saved_LOAD_TEST_RATE_PER_MINUTE"; fi
   if [ -n "$saved_LOAD_TEST_DURATION_MS" ]; then export LOAD_TEST_DURATION_MS="$saved_LOAD_TEST_DURATION_MS"; fi

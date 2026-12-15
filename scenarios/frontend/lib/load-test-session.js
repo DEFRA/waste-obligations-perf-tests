@@ -90,6 +90,12 @@ function findAllocations(response, userId, expectedCount) {
 // `mix` lets a load test allocate its own user mix (the PRN test's
 // LOAD_TEST_PRN_USER_COUNT) instead of the CSoC test's.
 export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signal, exportAccountType } = {}) {
+  // Only the PRN browser workload reserves export allocations. A group
+  // requests these once in its parent, before the two members start.
+  const prnLatency = exportAccountType ? process.env.LOAD_TEST_PRN_LATENCY || undefined : undefined
+  if (prnLatency && !['lower', 'higher'].includes(prnLatency)) {
+    throw new Error('LOAD_TEST_PRN_LATENCY must be lower, higher or unset')
+  }
   const runId = loadTestRunId()
   const {
     complianceSchemeUserCount,
@@ -105,6 +111,9 @@ export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signa
           session.complianceSchemeAllocations.length !== complianceSchemeUserCount) {
         throw new Error('Group allocations do not match the requested browser pool')
       }
+      if (exportAccountType && session.prnLatency !== prnLatency) {
+        throw new Error('Group PRN latency does not match the requested setting')
+      }
       return session
     }
   }
@@ -115,6 +124,7 @@ export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signa
     body: JSON.stringify({
       runId,
       exportAccountType,
+      prnLatency,
       directProducerUserCount,
       complianceSchemeUserCount
     })
@@ -127,6 +137,9 @@ export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signa
   }
 
   const body = await response.json()
+  if ((body.prnLatency ?? undefined) !== prnLatency) {
+    throw new Error('Azure stub did not confirm the requested PRN latency. Check the deployed stub version.')
+  }
 
   if (
     body.runId !== runId ||
@@ -150,6 +163,7 @@ export async function initialiseLoadTestSession({ mix = loadTestUserMix(), signa
 
   return {
     runId,
+    prnLatency,
     userCount,
     directProducerUserCount,
     complianceSchemeUserCount,

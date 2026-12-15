@@ -56,12 +56,14 @@ test('initialiseLoadTestSession allocates the mix it is given, not the shared us
   const previous = {
     EPR_AZURE_STUB_BASE_URL: process.env.EPR_AZURE_STUB_BASE_URL,
     EPR_LOAD_TEST_RUN_ID: process.env.EPR_LOAD_TEST_RUN_ID,
+    LOAD_TEST_PRN_LATENCY: process.env.LOAD_TEST_PRN_LATENCY,
     LOAD_TEST_USER_COUNT: process.env.LOAD_TEST_USER_COUNT
   }
   const previousFetch = globalThis.fetch
   const runId = 'a23c8152-2079-4f35-982a-51a137a937d6'
   const allocation = (userId, userIndex) => ({ userId, userIndex, organisationId: `${userId}-${userIndex}` })
   let posted
+  let confirmed
 
   process.env.EPR_AZURE_STUB_BASE_URL = 'http://stub.test/'
   process.env.EPR_LOAD_TEST_RUN_ID = runId
@@ -71,6 +73,7 @@ test('initialiseLoadTestSession allocates the mix it is given, not the shared us
     return new Response(
       JSON.stringify({
         runId,
+        prnLatency: confirmed,
         userCount: 3,
         directProducerUserCount: 1,
         complianceSchemeUserCount: 2,
@@ -84,6 +87,7 @@ test('initialiseLoadTestSession allocates the mix it is given, not the shared us
   }
 
   try {
+    process.env.LOAD_TEST_PRN_LATENCY = 'higher'
     const session = await initialiseLoadTestSession({
       mix: { userCount: 3, directProducerUserCount: 1, complianceSchemeUserCount: 2 }
     })
@@ -92,6 +96,20 @@ test('initialiseLoadTestSession allocates the mix it is given, not the shared us
     assert.deepEqual(posted.body, { runId, directProducerUserCount: 1, complianceSchemeUserCount: 2 })
     assert.equal(session.directProducerAllocations.length, 1)
     assert.equal(session.complianceSchemeAllocations.length, 2)
+
+    const options = { mix: { userCount: 3, directProducerUserCount: 1, complianceSchemeUserCount: 2 }, exportAccountType: 'dp' }
+    await assert.rejects(initialiseLoadTestSession(options), /did not confirm/)
+    assert.equal(posted.body.prnLatency, 'higher')
+    confirmed = 'higher'
+    assert.equal((await initialiseLoadTestSession(options)).prnLatency, 'higher')
+    process.env.LOAD_TEST_PRN_LATENCY = 'lower'
+    await assert.rejects(initialiseLoadTestSession(options), /did not confirm/)
+    process.env.LOAD_TEST_PRN_LATENCY = 'bad'
+    await assert.rejects(initialiseLoadTestSession(options), /LOAD_TEST_PRN_LATENCY/)
+    delete process.env.LOAD_TEST_PRN_LATENCY
+    confirmed = undefined
+    await initialiseLoadTestSession(options)
+    assert.equal(Object.hasOwn(posted.body, 'prnLatency'), false)
   } finally {
     globalThis.fetch = previousFetch
     for (const [name, value] of Object.entries(previous)) {
