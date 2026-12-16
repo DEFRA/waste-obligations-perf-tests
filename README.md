@@ -199,7 +199,7 @@ a calibration run. A single scheduled CSV cannot establish a percentile trend.
 ### Comparing runs
 
 With the Defra VPN connected, use the repository's Node version to compare
-two completed CDP runs. Supply the **current run first**, then the baseline.
+two completed CDP runs. Supply the **new run first**, then the baseline.
 Copy the URLs from the suite's run pages or the top-level perf-test reports.
 
 ```sh
@@ -222,7 +222,7 @@ output files. The CLI processes raw timings in memory and saves only the
 HTML, `browser-summary.json` (current) and `baseline-summary.json`. Keep
 these generated files out of Git. No test is started or reconfigured.
 
-The standalone HTML compares two runs offline. The Previous and Current
+The standalone HTML compares two runs offline. The Previous and New
 links open the original CDP runs when the run IDs are available. It contains no scripts, file
 controls or embedded JSON. It shows completed tasks, scheduled starts per
 minute, accounts used and waiting times at the busiest stage. The report
@@ -237,10 +237,10 @@ not replace the test's per-account and per-action checks. Each fixed file
 download is a single observation before load.
 
 Expand **Timings and sample counts by stage** to see all actions in test
-order, grouped by stage and account type. The change is the current 95th
+order, grouped by stage and account type. The change is the new 95th
 percentile minus the previous one in milliseconds. Positive values mean
 longer waits. When sample counts or targets differ, the previous value
-appears below the current one. A browser action can involve several requests.
+appears below the new one. A browser action can involve several requests.
 Earlier summaries may lack the underlying measurements
 needed for combined timings or the account split.
 
