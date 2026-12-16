@@ -222,6 +222,13 @@ output files. The CLI processes raw timings in memory and saves only the
 HTML, `browser-summary.json` (current) and `baseline-summary.json`. Keep
 these generated files out of Git. No test is started or reconfigured.
 
+The failure notices use only the two runs’ downloaded results. Each notice
+identifies failed timing checks, missed starts and failed journeys by stage.
+Where available, the first failed action per stage includes the account type,
+step and browser timeout. Raw errors and service logs are excluded. Older
+saved summaries may lack these details. A slow pre-load CSV benchmark is
+separate from the staged workload result.
+
 The standalone HTML compares two runs offline. The Previous and New
 links open the original CDP runs when the run IDs are available. It contains no scripts, file
 controls or embedded JSON. It shows completed tasks, scheduled starts per
