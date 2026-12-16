@@ -229,6 +229,12 @@ step and browser timeout. Raw errors and service logs are excluded. Older
 saved summaries may lack these details. A slow pre-load CSV benchmark is
 separate from the staged workload result.
 
+If the results contain valid CDP trace IDs for failed steps or slow or failed
+pre-load downloads, the CLI links them to perf-test OpenSearch in the failure notice
+or beside the CSV timing. Opening links requires log access. Generating the
+report still needs only the two run URLs. Missing or invalid headers produce
+no trace fields or links. CDP may attach the ID only to the upstream request.
+
 The standalone HTML compares two runs offline. The Previous and New
 links open the original CDP runs when the run IDs are available. It contains no scripts, file
 controls or embedded JSON. It shows completed tasks, scheduled starts per
