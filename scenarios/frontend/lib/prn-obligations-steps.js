@@ -1,3 +1,4 @@
+import { responseTrace } from './response-trace.js'
 // The Accept & Reject PRNs and Manage Obligations pages as timed journeys, for
 // both Lighthouse and the browser load test. A journey has an untimed `setup`
 // (claiming notes, reaching the page a timed step starts from) and ordered
@@ -175,6 +176,9 @@ export async function fetchPrnsCsv(page, path, year, record, inspect) {
     if (contentType.startsWith('text/html') &&
         text.includes('Download a list of all PRNs and PERNs') &&
         text.includes(`You have no PRNs or PERNs issued to your ${year} recycling obligations.`)) {
+      // A reserved benchmark allocation must contain notes. Fail before disposal
+      // so the same response supplies the diagnostic fields.
+      if (inspect) throw new Error('Expected an export')
       return { skipped: `No PRNs or PERNs for ${year}` }
     }
     if (!contentType.startsWith('text/csv') ||
@@ -189,7 +193,10 @@ export async function fetchPrnsCsv(page, path, year, record, inspect) {
       throw new Error('Unexpected PRN CSV columns or missing data row')
     }
     inspect?.(text)
-    return { contentType, bytes: body.length }
+    return { contentType, bytes: body.length, ...(inspect ? responseTrace(response) : {}) }
+  } catch (error) {
+    if (error instanceof Error) Object.assign(error, responseTrace(response))
+    throw error
   } finally {
     await response.dispose()
   }

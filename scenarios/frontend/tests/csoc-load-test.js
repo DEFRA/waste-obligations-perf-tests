@@ -1,3 +1,4 @@
+import { trackNavigation, traceLog } from '../lib/response-trace.js'
 import { browserDispatcher } from '../lib/browser-arrivals.js'
 import { browserContextMode, browserSession } from '../lib/browser-session.js'
 import { runnerSnapshot, reportedCapacity, capacityLabel } from '../lib/runner-capacity.js'
@@ -61,6 +62,7 @@ async function measureStep(page, action, expectHeading) {
     if (load === null) load = Date.now() - t0
   }
 
+  const navigation = trackNavigation(page)
   page.on('response', onResponse)
   page.on('domcontentloaded', onDCL)
   page.on('load', onLoad)
@@ -94,9 +96,11 @@ async function measureStep(page, action, expectHeading) {
       dcl,
       load,
       passed: false,
+      ...navigation.trace(),
       error: message
     }
   } finally {
+    navigation.stop()
     page.off('response', onResponse)
     page.off('domcontentloaded', onDCL)
     page.off('load', onLoad)
@@ -290,7 +294,7 @@ async function runJourney(browser, slot, url, runId, year, journeyIndex, stage) 
           )
         } else {
           console.log(
-            `[slot ${slotIndex} (${accountType}) journey ${journeyIndex}] ${step.name} FAILED — ${result.error?.split('\n')[0]}`
+            `[slot ${slotIndex} (${accountType}) journey ${journeyIndex}] ${step.name} FAILED${traceLog(result)} — ${result.error?.split('\n')[0]}`
           )
           journeyFailed = true
           break

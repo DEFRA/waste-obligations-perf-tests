@@ -46,7 +46,7 @@ test('each size gets a separate authenticated download even after a failure', as
             assert.match(url, new RegExp('/cso/org' + i + '/obligations/prns.csv'))
             return {
               status: () => 200,
-              headers: () => ({ 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="PRNDetail_2026.csv"' }),
+              headers: () => ({ 'x-cdp-request-id': 'a'.repeat(32), 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="PRNDetail_2026.csv"' }),
               body: async () => Buffer.from(csv(i === 1 ? 1 : counts[i] * 0.8)), dispose: async () => {}
             }
           } } }
@@ -56,7 +56,40 @@ test('each size gets a separate authenticated download even after a failure', as
   }
   const rows = await compareExports({ browser, signIn: async () => ({}), account: { type: 'cso', journey: 'cso' },
     runId: 'run', allocations: fixtures, year: 2026, url: process.env.EPR_BASE_URL, limit: 10000 })
+  assert.deepEqual(rows.map(r => r.traceId), [undefined, 'a'.repeat(32), undefined, undefined])
   assert.deepEqual(rows.map(r => r.status), ['PASS', 'FAIL', 'PASS', 'PASS'])
   assert.deepEqual(rows.map(r => r.rows), [4800, undefined, 400, 2640])
   assert.deepEqual(seen, [3, 4, 5, 6].map(i => 'run:' + i))
+})
+
+test('only slow and failed benchmarks retain traces, including an unexpected no-notes page', async t => {
+  process.env.EPR_BASE_URL = 'https://test.invalid'
+  const clock = [0, 10000, 20000, 30001, 40000, 50000, 50100]
+  t.mock.method(performance, 'now', () => clock.shift())
+  let index = 0
+  const browser = {
+    async newContext() {
+      const i = index++
+      const empty = i === 2
+      const response = {
+        status: () => 200,
+        headers: () => ({
+          'x-cdp-request-id': String(i + 1).repeat(32),
+          'content-type': empty ? 'text/html' : 'text/csv',
+          'content-disposition': 'attachment; filename="PRNDetail_2026.csv"'
+        }),
+        body: async () => Buffer.from(empty
+          ? 'Download a list of all PRNs and PERNs. You have no PRNs or PERNs issued to your 2026 recycling obligations.'
+          : csv(counts[i] * 0.8)),
+        async dispose() {}
+      }
+      return { async close() {}, newPage: async () => ({ request: { get: async () => response } }) }
+    }
+  }
+  const rows = await compareExports({ browser, signIn: async () => ({}), account: { type: 'cso', journey: 'cso' },
+    runId: 'run', allocations: fixtures, year: 2026, url: process.env.EPR_BASE_URL, limit: 10000 })
+  assert.deepEqual(rows.map(r => r.status), ['PASS', 'SLOW', 'FAIL', 'PASS'])
+  assert.deepEqual(rows.map(r => r.traceId), [undefined, '2'.repeat(32), '3'.repeat(32), undefined])
+  assert.deepEqual(rows.map(r => Number.isSafeInteger(r.traceTime)), [false, true, true, false])
+  assert.deepEqual(rows.map(r => r.httpStatus), [undefined, 200, 200, undefined])
 })

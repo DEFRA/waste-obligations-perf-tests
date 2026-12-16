@@ -1,3 +1,4 @@
+import { traceLog } from '../lib/response-trace.js'
 // Browser load test of the Accept & Reject PRNs and Manage Obligations pages.
 // LOAD_TEST_PRN_USER_COUNT virtual users (LOAD_TEST_CSO_PERCENTAGE of them
 // compliance scheme users) each sign in once with their own session, then
@@ -191,7 +192,7 @@ async function runIteration(browser, user, url, stage, iteration, arrivalIndex, 
     const steps = await user.session.visit(page => runJourney(page, journey, ctx, thinkTime))
     for (const row of steps) {
       if (!row.passed && !row.skipped) {
-        console.error(`[${stage} user ${user.index}] ${row.step} failed: ${row.error}`)
+        console.error(`[${stage} user ${user.index}] ${row.step} failed${traceLog(row)}: ${row.error}`)
         failed = true
       }
       rows.push({ stage, user: user.index, accountType: user.account.type, iteration, ...row })
