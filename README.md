@@ -206,6 +206,15 @@ Copy the URLs from the suite's run pages or the top-level perf-test reports.
 node lib/browser-report.mjs "$CURRENT_RUN_URL" "$BASELINE_RUN_URL"
 ```
 
+Use `--change` to highlight the difference between deployments above the
+run table. The text comes from the person generating the report. It has no
+effect on timing calculations or checks for matching test settings.
+
+```sh
+node lib/browser-report.mjs "$CURRENT_RUN_URL" "$BASELINE_RUN_URL" \
+  --change "Frontend capacity doubled from 0.5 vCPU and 1 GB to 1 vCPU and 2 GB per instance."
+```
+
 The command prints the absolute path to `browser-report.html`. The default
 directory is `reports/<current-id>-vs-<baseline-id>/`. An optional third
 argument sets the output directory. Repeating a comparison replaces its
@@ -242,7 +251,9 @@ Check service deployments separately. Earlier runs without stages and
 runs that failed preparation cannot be compared.
 
 To reproduce a comparison without network access, pass saved summaries
-or results directories in the local argument order below.
+or results directories in the local argument order below. Supply the same
+`--change` text to reproduce the highlight. It belongs to the comparison,
+so neither run summary stores it. Omit the option to leave the panel out.
 
 ```sh
 node lib/browser-report.mjs current.json reports/comparison baseline.json
