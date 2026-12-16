@@ -304,6 +304,14 @@ within any stage. The page threshold is `LOAD_TEST_PRN_STEP_P95_MS` (default
 3000 ms). The CSV threshold is `LOAD_TEST_PRN_DOWNLOAD_P95_MS` (default
 10000 ms).
 
+### Optional CDP traces
+
+Failed declaration and PRN steps and slow or failed pre-load downloads retain
+`traceId`, `traceTime` (Unix milliseconds) and `httpStatus` when the response
+includes a valid `x-cdp-request-id`. Missing, invalid or conflicting IDs leave
+these fields absent. Repeated identical IDs count as one. The tests do not
+send trace headers or query logs.
+
 ### Comparing browser load runs
 
 `LOAD_TEST_BROWSER_CONTEXT_MODE=journey` (default) starts a fresh browser context

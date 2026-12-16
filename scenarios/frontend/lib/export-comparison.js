@@ -1,3 +1,5 @@
+import { traceFields } from '../../../lib/cdp-trace.mjs'
+import { traceLog } from './response-trace.js'
 import { initialiseLoadTestSession, loadTestSessionHeaders } from './load-test-session.js'
 import { accountPaths, fetchPrnsCsv } from './prn-obligations-steps.js'
 
@@ -63,10 +65,12 @@ export async function compareExports({ browser, signIn, account, runId, allocati
       if (file.skipped || !row.rows) throw new Error('Expected an export')
       row.bytes = file.bytes
       row.status = row.elapsed > limit ? 'SLOW' : 'PASS'
+      if (row.status === 'SLOW') Object.assign(row, traceFields(file))
       delete row.phase
-    } catch {
+    } catch (error) {
+      Object.assign(row, traceFields(error ?? {}))
       // Never serialize authentication errors, URLs or note identifiers.
-      console.error(`Export comparison failed during ${row.phase} for ${size} notes`)
+      console.error(`Export comparison failed during ${row.phase} for ${size} notes${traceLog(row)}`)
     } finally {
       await context?.close().catch(() => {})
     }

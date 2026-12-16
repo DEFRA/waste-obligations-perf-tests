@@ -1,3 +1,5 @@
+import { trackNavigation } from './response-trace.js'
+import { traceFields } from '../../../lib/cdp-trace.mjs'
 // Runs the PRN and obligations journeys in a signed-in page, timing each step
 // as the CSoC load test does: elapsed from the action to the page being ready,
 // plus TTFB of the final document, DOMContentLoaded and load.
@@ -24,6 +26,7 @@ export async function measurePageStep(page, step, ctx) {
     if (load === null) load = Date.now() - t0
   }
 
+  const navigation = trackNavigation(page)
   page.on('response', onResponse)
   page.on('domcontentloaded', onDCL)
   page.on('load', onLoad)
@@ -54,9 +57,11 @@ export async function measurePageStep(page, step, ctx) {
       dcl,
       load,
       passed: false,
+      ...navigation.trace(),
       error: error instanceof Error ? error.message.split('\n')[0] : String(error)
     }
   } finally {
+    navigation.stop()
     page.off('response', onResponse)
     page.off('domcontentloaded', onDCL)
     page.off('load', onLoad)
@@ -76,6 +81,7 @@ export async function measureRequestStep(page, step, ctx) {
       dcl: null,
       load: null,
       passed: false,
+      ...traceFields(error ?? {}),
       error: error instanceof Error ? error.message.split('\n')[0] : String(error)
     }
   }
