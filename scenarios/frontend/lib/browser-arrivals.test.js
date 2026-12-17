@@ -85,3 +85,17 @@ test('a failed setup counts once and unreached steps are skipped', async () => {
   })
   assert.deepEqual(summarise(rows).map(row => [row.failed, row.skipped]), [[1, 0], [0, 1], [0, 1]])
 })
+
+test('records dispatched CSV attempts once, including failures but excluding skipped downloads', async () => {
+  const calls = []
+  const dispatch = browserDispatcher(users, async (_, stage, iteration, index, recordRequest) => {
+    const rows = await runJourney(null, { steps: [
+      { download: true, skipWhen: () => 'not offered', fetch: async () => {} },
+      { download: true, fetch: async () => {} },
+      { download: true, fetch: async () => { throw new Error('failed') } }
+    ] }, { recordRequest })
+    assert.equal(rows[2].passed, false)
+  })
+  await dispatch({ index: 0, stage: 'one', recordRequest: () => calls.push(1) })
+  assert.equal(calls.length, 2)
+})

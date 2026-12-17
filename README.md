@@ -105,6 +105,19 @@ stages. Timing rows and outcomes belong to the stage that started the work.
 Allow time for the final journeys to finish. A few samples cannot establish
 a reliable p95. Compare like stages across repeat runs.
 
+Each scheduled browser stage records an `activity` entry per started journey
+in its results and arrival plan. The UTC millisecond timestamps `startMs` and
+`endMs` cover the occupied slot, including pauses, first-use sign-in and
+cleanup. `passed` records the journey outcome. Missed starts have no entry.
+`requestMs` lists request start times for frontend producer and scheme
+documents, fetches, XHRs and journey CSV downloads. Redirects count separately.
+Include preparatory page visits within a scheduled journey, such as opening
+a note before rejection or paging through results, even if a later step fails.
+This matches the route scope of the frontend traffic analysis. Sign-in,
+static assets, data seeding, cleanup calls and standalone exports are excluded. The entries contain no URLs or account identifiers.
+A request can fail after it starts. These counts measure browser demand,
+not server responses or internal service calls.
+
 ### Opt in to Azure PRN latency
 
 Leave `LOAD_TEST_PRN_LATENCY` unset for the undelayed baseline. Set it to

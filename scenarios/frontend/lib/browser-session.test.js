@@ -99,3 +99,55 @@ test('CSoC report shows context mode and p95 first byte separately from page tim
   assert.doesNotMatch(html, /900 ms|-1 ms/)
   assert.match(html, /load-test-example.json" download/)
 })
+
+test('counts only application traffic for each visit and detaches on failure', async () => {
+  const { EventEmitter } = await import('node:events')
+  for (const prefix of ['', '/manage-recycling-obligations']) {
+    const page = new EventEmitter()
+    const baseURL = 'https://example.test' + prefix
+    const browser = { newContext: async () => ({ newPage: async () => page, close: async () => {} }) }
+    const session = browserSession(browser, { baseURL }, 'user')
+    const send = (type, url) => page.emit('request', { url: () => url, resourceType: () => type })
+    let count = 0
+    await session.visit(async () => {
+      send('document', baseURL + '/producer/123/obligations?year=2026')
+      send('document', baseURL + '/producer/123/obligations')
+      send('xhr', baseURL + '/cso/456/prns/selection')
+      send('fetch', baseURL + '/producer/123/prns')
+      send('image', baseURL + '/cso/logo')
+      send('document', baseURL + '/sign-in')
+      send('fetch', 'https://other.test/cso/456/prns')
+      send('fetch', baseURL + '/assets/config')
+      return []
+    }, () => count++)
+    assert.equal(count, 4)
+    assert.equal(page.listenerCount('request'), 0)
+    await assert.rejects(session.visit(async () => {
+      send('document', baseURL + '/cso/456/prns')
+      throw new Error('navigation failed')
+    }, () => count++), /navigation failed/)
+    assert.equal(count, 5)
+    assert.equal(page.listenerCount('request'), 0)
+  }
+})
+
+test('counts frontend visits before measured steps even when finding a note fails', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { runJourney } = await import('./prn-journey-runner.js')
+  const page = new EventEmitter()
+  const baseURL = 'https://example.test'
+  const browser = { newContext: async () => ({ newPage: async () => page, close: async () => {} }) }
+  const session = browserSession(browser, { baseURL }, 'journey')
+  let count = 0
+  const rows = await session.visit(p => runJourney(p, {
+    name: 'reject',
+    setup() {
+      p.emit('request', { resourceType: () => 'document', url: () => baseURL + '/cso/123/prns' })
+      throw new Error('No matching note')
+    },
+    steps: []
+  }, {}), () => count++)
+  assert.equal(rows[0].step, 'setup')
+  assert.equal(count, 1)
+  assert.equal(page.listenerCount('request'), 0)
+})

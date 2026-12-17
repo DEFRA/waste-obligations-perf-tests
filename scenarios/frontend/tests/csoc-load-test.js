@@ -254,7 +254,7 @@ export function pauseBetweenSteps(profile, pause = thinkTime) {
 }
 
 // Each scheduled journey owns its slot through declaration cleanup.
-async function runJourney(browser, slot, url, runId, year, journeyIndex, stage) {
+async function runJourney(browser, slot, url, runId, year, journeyIndex, stage, recordRequest) {
   const { account, index: slotIndex } = slot
   const { allocation, storageState, type: accountType } = account
   const { organisationId, userIndex } = allocation
@@ -301,7 +301,7 @@ async function runJourney(browser, slot, url, runId, year, journeyIndex, stage) 
         }
       }
       return timings
-    })
+    }, recordRequest)
   } catch (error) {
     journeyFailed = true
     fatalError = error.message
@@ -357,8 +357,8 @@ async function runDispatcher(browser, accounts, url, runId, year, plan) {
   const pool = accounts.map((account, index) => ({
     account, index, journeys: [], totalCancelled: 0
   }))
-  const dispatch = browserDispatcher(pool, async (slot, stage, iteration, index) => {
-    const result = await runJourney(browser, slot, url, runId, year, index + 1, stage)
+  const dispatch = browserDispatcher(pool, async (slot, stage, iteration, index, recordRequest) => {
+    const result = await runJourney(browser, slot, url, runId, year, index + 1, stage, recordRequest)
     if (result.journeyFailed) {
       for (const timing of result.timings) timing.journeyFailed = true
     }
