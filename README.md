@@ -229,12 +229,13 @@ step and browser timeout. Raw errors and service logs are excluded. Older
 saved summaries may lack these details. A slow pre-load CSV benchmark is
 separate from the staged workload result.
 
-When a failed step or a slow or failed pre-load download includes a valid CDP
-trace ID, **View logs** opens perf-test OpenSearch in a new tab. It searches
-across services and requires log access. If sign-in loses the search, expand
-**Trace ID** and copy the ID into Discover. Missing or invalid IDs produce
-no links. CDP may attach an ID only to an upstream request. Generating the
-report still needs only the two run URLs.
+Expand **Download traces** below the pre-load CSV timings to find a request
+by run, account, year, note count and elapsed time. Failed journey traces
+appear in the failure notice. **View logs** opens perf-test OpenSearch in a
+new tab. It searches across services and requires log access. If sign-in
+loses the search, expand **Trace ID** and copy the ID into Discover.
+Missing or invalid IDs produce no links. CDP may attach an ID only to an upstream
+request. Generating the report still needs only the two run URLs.
 
 The standalone HTML compares two runs offline. The Previous and New
 links open the original CDP runs when the run IDs are available. It contains no scripts, file
