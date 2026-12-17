@@ -30,6 +30,8 @@ export function browserSession(browser, options, mode) {
     try {
       context ??= await browser.newContext(options)
       page ??= await context.newPage()
+      // Include route visits in journey.setup, such as finding a note to reject.
+      // These hit the frontend even when they have no separate step timing.
       if (recordRequest) page.on('request', onRequest)
       const rows = await run(page)
       success = rows.every(row => row.passed || row.skipped)

@@ -130,3 +130,24 @@ test('counts only application traffic for each visit and detaches on failure', a
     assert.equal(page.listenerCount('request'), 0)
   }
 })
+
+test('counts frontend visits before measured steps even when finding a note fails', async () => {
+  const { EventEmitter } = await import('node:events')
+  const { runJourney } = await import('./prn-journey-runner.js')
+  const page = new EventEmitter()
+  const baseURL = 'https://example.test'
+  const browser = { newContext: async () => ({ newPage: async () => page, close: async () => {} }) }
+  const session = browserSession(browser, { baseURL }, 'journey')
+  let count = 0
+  const rows = await session.visit(p => runJourney(p, {
+    name: 'reject',
+    setup() {
+      p.emit('request', { resourceType: () => 'document', url: () => baseURL + '/cso/123/prns' })
+      throw new Error('No matching note')
+    },
+    steps: []
+  }, {}), () => count++)
+  assert.equal(rows[0].step, 'setup')
+  assert.equal(count, 1)
+  assert.equal(page.listenerCount('request'), 0)
+})

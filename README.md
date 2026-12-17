@@ -111,8 +111,10 @@ in its results and arrival plan. The UTC millisecond timestamps `startMs` and
 cleanup. `passed` records the journey outcome. Missed starts have no entry.
 `requestMs` lists request start times for frontend producer and scheme
 documents, fetches, XHRs and journey CSV downloads. Redirects count separately.
-Sign-in requests, static assets, test setup, cleanup calls and standalone
-export checks are excluded. The entries contain no URLs or account identifiers.
+Include preparatory page visits within a scheduled journey, such as opening
+a note before rejection or paging through results, even if a later step fails.
+This matches the route scope of the frontend traffic analysis. Sign-in,
+static assets, data seeding, cleanup calls and standalone exports are excluded. The entries contain no URLs or account identifiers.
 A request can fail after it starts. These counts measure browser demand,
 not server responses or internal service calls.
 
