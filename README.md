@@ -202,9 +202,25 @@ With the Defra VPN connected, use the repository's Node version to compare
 two completed CDP runs. Supply the **new run first**, then the baseline.
 Copy the URLs from the suite's run pages or the top-level perf-test reports.
 
+The first time you use URL mode, install the frontend dependencies and
+Chromium before running the comparison.
+
+```sh
+(cd scenarios/frontend && npm ci && npx playwright install chromium)
+```
+
+Run the comparison from the repository root.
+
 ```sh
 node lib/browser-report.mjs "$CURRENT_RUN_URL" "$BASELINE_RUN_URL"
 ```
+
+Sign in to CDP in the Chromium window opened by the command. The CLI waits
+up to five minutes for sign-in, then downloads one report at a time because
+CDP grants access per run. It closes the temporary browser when finished.
+You do not need to copy cookies or provide a password to the CLI. Each
+invocation starts a fresh session. Offline comparisons of saved summaries
+do not need a browser, a VPN or sign-in.
 
 Use `--change` to highlight the difference between deployments above the
 run table. The text comes from the person generating the report. It has no
@@ -235,7 +251,7 @@ appear in the failure notice. **View logs** opens perf-test OpenSearch in a
 new tab. It searches across services and requires log access. If sign-in
 loses the search, expand **Trace ID** and copy the ID into Discover.
 Missing or invalid IDs produce no links. CDP may attach an ID only to an upstream
-request. Generating the report still needs only the two run URLs.
+request. The CLI does not need OpenSearch access.
 
 The standalone HTML compares two runs offline. The Previous and New
 links open the original CDP runs when the run IDs are available. It contains no scripts, file
