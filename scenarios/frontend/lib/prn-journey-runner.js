@@ -72,6 +72,8 @@ export async function measureRequestStep(page, step, ctx) {
   const t0 = Date.now()
 
   try {
+    // CSV downloads use page.request, which does not emit page request events.
+    if (step.download) ctx?.recordRequest?.()
     const detail = await step.fetch(page, ctx)
     return { elapsed: Date.now() - t0, ttfb: null, dcl: null, load: null, passed: true, ...detail }
   } catch (error) {

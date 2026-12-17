@@ -14,13 +14,13 @@ export function browserRotation(users) {
 export function browserDispatcher(users, run) {
   const rotation = browserRotation(users)
   const busy = new Set()
-  return ({ index, stage }) => {
+  return ({ index, stage, recordRequest }) => {
     const user = rotation[index % rotation.length]
     // Substituting a faster user would use that organisation's notes and
     // could change the producer/scheme mix. Record a missed start instead.
     if (busy.has(user)) return null
     busy.add(user)
     const iteration = Math.floor(index / rotation.length) + 1
-    return Promise.resolve().then(() => run(user, stage, iteration, index)).finally(() => busy.delete(user))
+    return Promise.resolve().then(() => run(user, stage, iteration, index, recordRequest)).finally(() => busy.delete(user))
   }
 }

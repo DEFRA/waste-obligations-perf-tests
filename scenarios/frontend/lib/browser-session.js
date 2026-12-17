@@ -16,15 +16,26 @@ export function browserSession(browser, options, mode) {
     page = undefined
   }
 
-  async function visit(run) {
+  async function visit(run, recordRequest) {
+    function onRequest(request) {
+      if (!['document', 'xhr', 'fetch'].includes(request.resourceType())) return
+      const target = new URL(request.url())
+      const base = new URL(options.baseURL)
+      const prefix = base.pathname.replace(/\/$/, '')
+      if (target.origin === base.origin && target.pathname.startsWith(prefix + '/') &&
+          /^\/(producer|cso)\//.test(target.pathname.slice(prefix.length))) recordRequest()
+    }
+
     let success = false
     try {
       context ??= await browser.newContext(options)
       page ??= await context.newPage()
+      if (recordRequest) page.on('request', onRequest)
       const rows = await run(page)
       success = rows.every(row => row.passed || row.skipped)
       return rows
     } finally {
+      if (recordRequest) page?.off('request', onRequest)
       if (mode === 'journey' || !success) await close()
     }
   }

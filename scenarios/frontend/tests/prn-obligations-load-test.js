@@ -173,7 +173,7 @@ export function turnFailure(user, stage, index, iteration, rows) {
   return { stage, start: index + 1, user: user.index, accountType: user.account.type, phase }
 }
 
-async function runIteration(browser, user, url, stage, iteration, arrivalIndex, mode, rows) {
+async function runIteration(browser, user, url, stage, iteration, arrivalIndex, mode, rows, recordRequest) {
   user.storageState ??= await signIn(browser, user, url)
   user.session ??= browserSession(browser, {
     storageState: user.storageState,
@@ -189,7 +189,8 @@ async function runIteration(browser, user, url, stage, iteration, arrivalIndex, 
   for (const [index, journey] of turns.entries()) {
     if (index > 0) await thinkTime()
     const ctx = journeyContext(user.account.journey, user.organisationId, user.pool)
-    const steps = await user.session.visit(page => runJourney(page, journey, ctx, thinkTime))
+    ctx.recordRequest = recordRequest
+    const steps = await user.session.visit(page => runJourney(page, journey, ctx, thinkTime), recordRequest)
     for (const row of steps) {
       if (!row.passed && !row.skipped) {
         console.error(`[${stage} user ${user.index}] ${row.step} failed${traceLog(row)}: ${row.error}`)
@@ -351,10 +352,10 @@ async function main() {
     organisationCount = new Set(users.map((user) => user.organisationId)).size
 
     let start
-    stages = await runPlan(plan, browserDispatcher(users, async (user, stage, iteration, arrivalIndex) => {
+    stages = await runPlan(plan, browserDispatcher(users, async (user, stage, iteration, arrivalIndex, recordRequest) => {
       try {
         used.add(user.index)
-        await runIteration(browser, user, url, stage, iteration, arrivalIndex, contextMode, rows)
+        await runIteration(browser, user, url, stage, iteration, arrivalIndex, contextMode, rows, recordRequest)
       } catch (error) {
         const failure = turnFailure(user, stage, arrivalIndex, iteration, rows)
         failures.push(failure)
