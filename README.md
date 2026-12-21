@@ -307,6 +307,33 @@ deltas. Changes in Azure latency are shown so you can compare latency modes.
 Check service deployments separately. Earlier runs without stages and
 runs that failed preparation cannot be compared.
 
+#### Performance changes
+
+The HTML report compares each workload at its first stage with the highest
+scheduled start rate. It shows activity P95s and ranks up to five slower and
+five faster actions by absolute change in milliseconds. Ties use workload,
+account type, journey and step. TTFB change is the difference between the
+two time-to-first-byte P95s. It does not establish the cause of a slowdown.
+
+| Assessment | Minimum absolute change | Minimum percentage change |
+| --- | ---: | ---: |
+| Major regression or improvement | 100 ms | 25% |
+| Regression or improvement | 50 ms | 10% |
+
+Both limits must be met before rounding. Positive changes are slower.
+Smaller changes are stable. Percentages use the previous timing as the
+denominator. A missing timing or zero baseline gives no percentage.
+Assessments require at least 20 samples on both sides. The stage table
+shows smaller samples for context and excludes them from consistency checks.
+A consistent change meets the thresholds in the same direction across all
+comparable stages, with at least two such stages.
+
+Assessments require matching test settings, simulated delay and runner
+limits, and two passing runs with all scheduled journeys completed.
+The pre-load CSV percentages describe individual observations and do not
+enter the rankings. These rules never change test results. The CLI uses
+only the two summaries and produces the same assessment offline.
+
 To reproduce a comparison without network access, pass saved summaries
 or results directories in the local argument order below. Supply the same
 `--change` text to reproduce the highlight. It belongs to the comparison,
