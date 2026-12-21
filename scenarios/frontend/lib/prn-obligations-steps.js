@@ -119,7 +119,7 @@ const obligationsJourney = {
     {
       name: 'obligations-compliance-record',
       enter: (page, ctx) => page.goto(frontendUrl(ctx.paths.complianceRecord())),
-      ready: (page) => heading(page, /^Your (certificate|statement) of compliance record for \d{4}/i)
+      ready: (page) => heading(page, /^Your 2025 recycling obligations$/i)
     },
     {
       name: 'obligations-future-year',
