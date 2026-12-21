@@ -311,7 +311,9 @@ runs that failed preparation cannot be compared.
 
 The HTML report compares each workload at its first stage with the highest
 scheduled start rate. It shows activity P95s and ranks up to five slower and
-five faster actions by absolute change in milliseconds. Ties use workload,
+five faster actions by absolute change in milliseconds. Expand either ranking
+and select an action to jump to its workload and stage in the detailed timings.
+Use **P95 change by stage** to compare all stages. Ties use workload,
 account type, journey and step. TTFB change is the difference between the
 two time-to-first-byte P95s. It does not establish the cause of a slowdown.
 
