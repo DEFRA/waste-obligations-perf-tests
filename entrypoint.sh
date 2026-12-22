@@ -453,7 +453,7 @@ fi)
 $(if [ "$PROFILE" = obligation-calculation ]; then
   calculation_status=pass
   [ "$api_exit" -ne 0 ] && calculation_status=fail
-  echo "<a class=\"card\" href=\"obligation-calculation/index.html\"><h2>Obligation calculation <span class=\"badge ${calculation_status}\">${calculation_status}</span></h2><div class=\"summary\">One run for the obligation year against the simulated packaging API: times, submitters, audit events and comparisons.</div></a>"
+  echo "<a class=\"card\" href=\"obligation-calculation/index.html\"><h2>Obligation calculation <span class=\"badge ${calculation_status}\">${calculation_status}</span></h2><div class=\"summary\">One run for the obligation year against the simulated packaging API: the window, packaging calls, audit events and comparisons; the rest is read in Grafana.</div></a>"
 elif [ "$PROFILE" = group ]; then
   if [ -f "$UNIFIED_RESULTS/group/index.html" ]; then
     echo '<a class="card" href="group/index.html"><h2>Concurrent profiles</h2>Individual reports and outcomes</a>'

@@ -403,10 +403,11 @@ routes to the performance-test runner at ingress.
 
 ### Obligation calculation profile
 
-`PROFILE=obligation-calculation` times one obligation calculation run on waste-obligations. The packaging API and
-Azure are simulated by epr-azure-stub ([its README](https://github.com/DEFRA/epr-azure-stub#packaging-data-for-the-obligation-calculation)):
-a production-sized packaging year, each response delayed by the next of the seven production response times, and
-Azure figures that match. So the run measures waste-obligations only. It runs alone, never in `group`.
+`PROFILE=obligation-calculation` starts one obligation calculation run on waste-obligations and records a fixed
+window around it. The packaging API and Azure are simulated by epr-azure-stub
+([its README](https://github.com/DEFRA/epr-azure-stub#packaging-data-for-the-obligation-calculation)): a
+production-sized packaging year, each response delayed by the next of the seven production response times, and Azure
+figures that match. So the window measures waste-obligations only. It runs alone, never in `group`.
 
 The run:
 
@@ -414,23 +415,22 @@ The run:
    production time and the year's first data. Then reads the stub's data summary for the packaging year.
 2. Reads the audit event counter, then starts the run with `POST /admin/obligation-calculations?obligationYear=`
    (the `PerformanceTests` client has the admin scope). It stops if a run for that year is already active.
-3. Polls `GET /admin/obligation-calculations/{id}` until the run completes or fails, or the timeout.
-4. Waits the drain time while the calculation events reach the analytics queue and the comparison with Azure.
-5. Reads the calculation audit events after the counter, and the stub's summary again.
+3. Waits the window (`OBLIGATION_CALCULATION_WINDOW_MINUTES`).
+4. Reads the calculation audit events after the counter, and the stub's summary again.
 
-It passes when the run completes with no failed attempt, every submitter in the packaging data is calculated with
-none failed, and there is one audit event for each created or updated submitter. There is no time limit; the times
-are reported. `results/obligation-calculation/` holds `index.html`, `session.json` and `junit.xml`: the queued,
-started and completed times, the submitters by outcome, the events, the Azure comparisons and the packaging data's
-size and delay. Memory, CPU, MongoDB and queue figures for the window are read from Grafana by hand; the
-instruction's correlation ID finds the run's logs.
+waste-obligations has no read of a run's status, so the profile can't tell when the run ended. It fails only when the
+run couldn't be started or never read the packaging data. `results/obligation-calculation/` holds `index.html`,
+`session.json` and `junit.xml`: the queued time and the window's end, the packaging calls, the calculation events (the
+last one is a lower bound for the run's end; unchanged submitters have none), the Azure comparisons and the packaging
+data's size and delay. For the window, read in Grafana: `ObligationCalculationInstructionOutcome` (the run's end and
+outcome), `ObligationCalculationSubmitterOutcome` (submitters by outcome),
+`ObligationCalculationPackagingFetchDuration`, and memory, CPU, MongoDB and queue figures. The run's correlation ID
+finds its logs.
 
 | Lever | Default and effect |
 | --- | --- |
 | `OBLIGATION_CALCULATION_YEAR` | The current calendar year. The run reads the year before's packaging data |
-| `OBLIGATION_CALCULATION_TIMEOUT_MINUTES` | 60. The run fails if it hasn't finished by then |
-| `OBLIGATION_CALCULATION_DRAIN_MINUTES` | 15. Wait after the run for the events and comparisons |
-| `OBLIGATION_CALCULATION_POLL_SECONDS` | 10. How often the run's status is read |
+| `OBLIGATION_CALCULATION_WINDOW_MINUTES` | 60. How long to record after starting the run; make it longer than the run |
 | `OBLIGATION_CALCULATION_RESET_STUB` | `false`. `true` starts the stub's call count again before the run |
 
 The stub's own settings (`Packaging__LatencyMs`, `Packaging__ChangedSubmittersPercent`,
