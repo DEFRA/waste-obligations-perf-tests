@@ -75,10 +75,10 @@ else
 fi
 
 case "$PROFILE_VALUE" in
-  group|all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load|prn-obligations-production-mix)
+  group|all|k6|lighthouse|browser-load|unsubmitted|unsubmitted-journey|settings|prn-obligations|prn-obligations-lighthouse|prn-obligations-browser-load|prn-obligations-production-mix|obligation-calculation)
     ;;
   *)
-    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: group, all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load, prn-obligations-production-mix" >&2
+    echo "Error: unknown PROFILE '$PROFILE_VALUE'. Expected one of: group, all, k6, lighthouse, browser-load, unsubmitted, unsubmitted-journey, settings, prn-obligations, prn-obligations-lighthouse, prn-obligations-browser-load, prn-obligations-production-mix, obligation-calculation" >&2
     exit 2
     ;;
 esac
@@ -341,6 +341,16 @@ case "$PROFILE" in
       cp "$UNIFIED_RESULTS/backend/unsubmitted-polling/summary.html" "$UNIFIED_RESULTS/backend/index.html"
     fi
     ;;
+  obligation-calculation)
+    # One calculation run on waste-obligations against the simulated packaging API.
+    export AUTH_TOKEN="${AUTH_TOKEN:-$(printf '%s:%s' "$WASTE_OBLIGATION_USERNAME" "$WASTE_OBLIGATION_PASSWORD" | base64 | tr -d '\n')}"
+    export OBLIGATION_CALCULATION_RESULTS_DIR="$UNIFIED_RESULTS/obligation-calculation"
+    api_group_file="$UNIFIED_RESULTS/calculation-process-group.json"
+    node "$REPO_LOCATION/lib/owned-workload.mjs" run "$api_group_file" "$EPR_LOAD_TEST_RUN_ID" "$REPO_LOCATION" node lib/obligation-calculation.mjs &
+    api_pid=$!
+    wait "$api_pid" || api_exit=$?
+    api_pid=""
+    ;;
   group)
     if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
       (cd "$FRONTEND_DIR" && npm ci) || exit 1
@@ -440,7 +450,11 @@ $(if [ "$PROFILE" = "unsubmitted-journey" ]; then
   echo "<a class=\"card\" href=\"get-unsubmitted-organisations/index.html\"><h2>Unsubmitted API — baseline and repeated A/B rounds <span class=\"badge ${api_status}\">${api_label}</span></h2><div class=\"summary\">Separate SLA gates, pagination, observed totals and phase timings. Shortened windows are labelled SMOKE.</div></a>"
 fi)
 
-$(if [ "$PROFILE" = group ]; then
+$(if [ "$PROFILE" = obligation-calculation ]; then
+  calculation_status=pass
+  [ "$api_exit" -ne 0 ] && calculation_status=fail
+  echo "<a class=\"card\" href=\"obligation-calculation/index.html\"><h2>Obligation calculation <span class=\"badge ${calculation_status}\">${calculation_status}</span></h2><div class=\"summary\">One run for the obligation year against the simulated packaging API: times, submitters, audit events and comparisons.</div></a>"
+elif [ "$PROFILE" = group ]; then
   if [ -f "$UNIFIED_RESULTS/group/index.html" ]; then
     echo '<a class="card" href="group/index.html"><h2>Concurrent profiles</h2>Individual reports and outcomes</a>'
   else
@@ -466,7 +480,7 @@ fi)
 $(if [ "${NOTIFICATION_CAPTURE_ENABLED:-false}" = "true" ]; then
   echo '<a class="card" href="notifications/index.html"><h2>Captured notification requests</h2><div class="summary">Stub acceptance, recipients, templates and personalisation. No email sent.</div></a>'
 fi)
-<p class="footer">backend_exit=${k6_exit} · frontend_exit=${frontend_exit} · notification_capture_exit=${notification_capture_exit}</p>
+<p class="footer">backend_exit=${k6_exit} · frontend_exit=${frontend_exit} · api_exit=${api_exit} · notification_capture_exit=${notification_capture_exit}</p>
 </body>
 </html>
 HTML
@@ -503,8 +517,8 @@ else
   fi
 fi
 
-if [ "$k6_exit" -ne 0 ] || [ "$frontend_exit" -ne 0 ] || [ "$notification_capture_exit" -ne 0 ]; then
-  echo "Run failed: backend_exit=$k6_exit frontend_exit=$frontend_exit notification_capture_exit=$notification_capture_exit"
+if [ "$k6_exit" -ne 0 ] || [ "$frontend_exit" -ne 0 ] || [ "$api_exit" -ne 0 ] || [ "$notification_capture_exit" -ne 0 ]; then
+  echo "Run failed: backend_exit=$k6_exit frontend_exit=$frontend_exit api_exit=$api_exit notification_capture_exit=$notification_capture_exit"
   exit 1
 fi
 exit 0

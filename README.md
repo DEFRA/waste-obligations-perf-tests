@@ -55,6 +55,7 @@ workload; the value is injected as `PROFILE`.
 | `prn-obligations-lighthouse` | Those pages' Lighthouse audits only |
 | `prn-obligations-browser-load` | Those pages' browser load test only |
 | `prn-obligations-production-mix` | Standalone 15-minute read-heavy sample |
+| `obligation-calculation` | One obligation calculation run on waste-obligations against the simulated packaging API ([details](#obligation-calculation-profile)) |
 
 Unknown profile values fail before any test work starts. `ENVIRONMENT` remains
 independent: it chooses the default target hosts, while `PROFILE` chooses the
@@ -399,6 +400,42 @@ data. Restrict the stub's `/admin/load-test-runs` and `/admin/load-test-sessions
 routes to the performance-test runner at ingress.
 
 ## Local Running
+
+### Obligation calculation profile
+
+`PROFILE=obligation-calculation` times one obligation calculation run on waste-obligations. The packaging API and
+Azure are simulated by epr-azure-stub ([its README](https://github.com/DEFRA/epr-azure-stub#packaging-data-for-the-obligation-calculation)):
+a production-sized packaging year, each response delayed by the next of the seven production response times, and
+Azure figures that match. So the run measures waste-obligations only. It runs alone, never in `group`.
+
+The run:
+
+1. Optionally resets the stub (`OBLIGATION_CALCULATION_RESET_STUB=true`), so the packaging call gets the first
+   production time and the year's first data. Then reads the stub's data summary for the packaging year.
+2. Reads the audit event counter, then starts the run with `POST /admin/obligation-calculations?obligationYear=`
+   (the `PerformanceTests` client has the admin scope). It stops if a run for that year is already active.
+3. Polls `GET /admin/obligation-calculations/{id}` until the run completes or fails, or the timeout.
+4. Waits the drain time while the calculation events reach the analytics queue and the comparison with Azure.
+5. Reads the calculation audit events after the counter, and the stub's summary again.
+
+It passes when the run completes with no failed attempt, every submitter in the packaging data is calculated with
+none failed, and there is one audit event for each created or updated submitter. There is no time limit; the times
+are reported. `results/obligation-calculation/` holds `index.html`, `session.json` and `junit.xml`: the queued,
+started and completed times, the submitters by outcome, the events, the Azure comparisons and the packaging data's
+size and delay. Memory, CPU, MongoDB and queue figures for the window are read from Grafana by hand; the
+instruction's correlation ID finds the run's logs.
+
+| Lever | Default and effect |
+| --- | --- |
+| `OBLIGATION_CALCULATION_YEAR` | The current calendar year. The run reads the year before's packaging data |
+| `OBLIGATION_CALCULATION_TIMEOUT_MINUTES` | 60. The run fails if it hasn't finished by then |
+| `OBLIGATION_CALCULATION_DRAIN_MINUTES` | 15. Wait after the run for the events and comparisons |
+| `OBLIGATION_CALCULATION_POLL_SECONDS` | 10. How often the run's status is read |
+| `OBLIGATION_CALCULATION_RESET_STUB` | `false`. `true` starts the stub's call count again before the run |
+
+The stub's own settings (`Packaging__LatencyMs`, `Packaging__ChangedSubmittersPercent`,
+`Packaging__NewSubmittersPerCall`) are in its cdp-app-config. waste-obligations needs calculation processing on, with
+its packaging API pointed at the stub.
 
 ### Unsubmitted polling profiles
 
