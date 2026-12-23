@@ -413,7 +413,9 @@ The run:
 
 1. Checks that the window, the reads after it and a five-minute reserve fit the CDP task's two hours.
 2. Resets the stub, so every run gets the first production time and the year's first data (turn it off with
-   `OBLIGATION_CALCULATION_RESET_STUB=false`). Then reads the stub's data summary for the packaging year.
+   `OBLIGATION_CALCULATION_RESET_STUB=false`). For a headroom run the reset also sets the year's size
+   (`OBLIGATION_CALCULATION_DIRECT_REGISTRANTS`). Then reads the stub's data summary for the packaging year, and
+   stops if the stub didn't apply the size.
 3. Reads the audit event counter, then starts the run with `POST /admin/obligation-calculations?obligationYear=`
    (the `PerformanceTests` client has the admin scope). It stops if the year already has a pending or running run
    that it didn't queue, and says so if calculation processing is off.
@@ -437,6 +439,7 @@ finds its logs.
 | `OBLIGATION_CALCULATION_YEAR` | The current calendar year. The run reads the year before's packaging data |
 | `OBLIGATION_CALCULATION_WINDOW_MINUTES` | 60. How long to record after starting the run; make it longer than the run |
 | `OBLIGATION_CALCULATION_RESET_STUB` | `true`. `false` keeps the stub's call count, so the run gets the next delay and the next day's changes |
+| `OBLIGATION_CALCULATION_DIRECT_REGISTRANTS` | Unset: the stub's configured, production-sized year (411 direct registrants, 17 compliance schemes, 428 submitters). Set, a headroom run: the reset makes the stub generate this many direct registrants, for example `483` for 500 submitters. Needs the reset; the next run without it goes back to production size |
 | `OBLIGATION_CALCULATION_BUILDS` | Unset. The versions under test, shown in the report, for example `waste-obligations 1.2.3, epr-azure-stub 4.5.6` |
 
 The stub's own settings (`Packaging__LatencyMs`, `Packaging__ChangedSubmittersPercent`,
