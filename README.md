@@ -55,6 +55,7 @@ workload; the value is injected as `PROFILE`.
 | `prn-obligations-lighthouse` | Those pages' Lighthouse audits only |
 | `prn-obligations-browser-load` | Those pages' browser load test only |
 | `prn-obligations-production-mix` | Standalone 15-minute read-heavy sample |
+| `obligation-calculation` | One obligation calculation run on waste-obligations against the simulated packaging API ([details](#obligation-calculation-profile)) |
 
 Unknown profile values fail before any test work starts. `ENVIRONMENT` remains
 independent: it chooses the default target hosts, while `PROFILE` chooses the
@@ -399,6 +400,51 @@ data. Restrict the stub's `/admin/load-test-runs` and `/admin/load-test-sessions
 routes to the performance-test runner at ingress.
 
 ## Local Running
+
+### Obligation calculation profile
+
+`PROFILE=obligation-calculation` starts one obligation calculation run on waste-obligations and records a fixed
+window around it. The packaging API and Azure are simulated by epr-azure-stub
+([its README](https://github.com/DEFRA/epr-azure-stub#packaging-data-for-the-obligation-calculation)): a
+production-sized packaging year, each response delayed by the next of the seven production response times, and Azure
+figures that match. So the window measures waste-obligations only. It runs alone, never in `group`.
+
+The run:
+
+1. Checks that the window, the reads after it and a five-minute reserve fit the CDP task's two hours.
+2. Resets the stub, so every run gets the first production time and the year's first data (turn it off with
+   `OBLIGATION_CALCULATION_RESET_STUB=false`). For a headroom run the reset also sets the year's size
+   (`OBLIGATION_CALCULATION_DIRECT_REGISTRANTS`). Then reads the stub's data summary for the packaging year, and
+   stops if the stub didn't apply the size.
+3. Reads the audit event counter, then starts the run with `POST /admin/obligation-calculations?obligationYear=`
+   (the `PerformanceTests` client has the admin scope). It stops if the year already has a pending or running run
+   that it didn't queue, and says so if calculation processing is off.
+4. Waits the window (`OBLIGATION_CALCULATION_WINDOW_MINUTES`).
+5. Reads this run's calculation audit events (those after the counter that carry the run's correlation ID), and the
+   stub's summary again.
+
+waste-obligations has no read of a run's status, so the profile can't tell exactly when the run ended. It passes when
+the run read the packaging data, every created or updated calculation was sent to the analytics queue with none failed
+or dead-lettered, and the stub received at least as many Azure comparison results. Unchanged submitters have no event
+and no comparison. A FAIL on the last two checks usually means the window was too short. `results/obligation-calculation/`
+holds `index.html`, `session.json` and `junit.xml`: the builds under test, whether the stub was reset, the queued time
+and the window's end, the packaging calls, the calculation events and when they were recorded and sent (the last is a
+lower bound for the run's end), the Azure comparisons and the packaging data's size and delay. For the window, read in Grafana: `ObligationCalculationInstructionOutcome` (the run's end and
+outcome), `ObligationCalculationSubmitterOutcome` (submitters by outcome),
+`ObligationCalculationPackagingFetchDuration`, and memory, CPU, MongoDB and queue figures. The run's correlation ID
+finds its logs.
+
+| Lever | Default and effect |
+| --- | --- |
+| `OBLIGATION_CALCULATION_YEAR` | The current calendar year. The run reads the year before's packaging data |
+| `OBLIGATION_CALCULATION_WINDOW_MINUTES` | 60. How long to record after starting the run; make it longer than the run |
+| `OBLIGATION_CALCULATION_RESET_STUB` | `true`. `false` keeps the stub's call count, so the run gets the next delay and the next day's changes |
+| `OBLIGATION_CALCULATION_DIRECT_REGISTRANTS` | Unset: the stub's configured, production-sized year (411 direct registrants, 17 compliance schemes, 428 submitters). Set, a headroom run: the reset makes the stub generate this many direct registrants, for example `483` for 500 submitters. Needs the reset; the next run without it goes back to production size |
+| `OBLIGATION_CALCULATION_BUILDS` | Unset. The versions under test, shown in the report, for example `waste-obligations 1.2.3, epr-azure-stub 4.5.6` |
+
+The stub's own settings (`Packaging__LatencyMs`, `Packaging__ChangedSubmittersPercent`,
+`Packaging__NewSubmittersPerCall`) are in its cdp-app-config. waste-obligations needs calculation processing on, with
+its packaging API pointed at the stub.
 
 ### Unsubmitted polling profiles
 
