@@ -342,7 +342,7 @@ case "$PROFILE" in
     fi
     ;;
   obligation-calculation)
-    # One calculation run on waste-obligations against the simulated packaging API.
+    # Calculation runs on waste-obligations against the simulated packaging API: a first run, then runs on changed data.
     export AUTH_TOKEN="${AUTH_TOKEN:-$(printf '%s:%s' "$WASTE_OBLIGATION_USERNAME" "$WASTE_OBLIGATION_PASSWORD" | base64 | tr -d '\n')}"
     export OBLIGATION_CALCULATION_RESULTS_DIR="$UNIFIED_RESULTS/obligation-calculation"
     api_group_file="$UNIFIED_RESULTS/calculation-process-group.json"
@@ -453,7 +453,7 @@ fi)
 $(if [ "$PROFILE" = obligation-calculation ]; then
   calculation_status=pass
   [ "$api_exit" -ne 0 ] && calculation_status=fail
-  echo "<a class=\"card\" href=\"obligation-calculation/index.html\"><h2>Obligation calculation <span class=\"badge ${calculation_status}\">${calculation_status}</span></h2><div class=\"summary\">One run for the obligation year against the simulated packaging API: the window, packaging calls, audit events and comparisons; the rest is read in Grafana.</div></a>"
+  echo "<a class=\"card\" href=\"obligation-calculation/index.html\"><h2>Obligation calculation <span class=\"badge ${calculation_status}\">${calculation_status}</span></h2><div class=\"summary\">A first run for the obligation year, then runs on changed packaging data, against the simulated packaging API: each window, packaging calls and audit events; the rest is read in Grafana.</div></a>"
 elif [ "$PROFILE" = group ]; then
   if [ -f "$UNIFIED_RESULTS/group/index.html" ]; then
     echo '<a class="card" href="group/index.html"><h2>Concurrent profiles</h2>Individual reports and outcomes</a>'
