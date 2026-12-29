@@ -280,9 +280,7 @@ as it is.
 
 **perf-test**: the PRN common backend there is the Azure stub, so these
 profiles need the stub to serve PRN search, read and status for the seeded
-accounts and every load-test allocation, and the frontend needs
-`FEATURE_MANAGE_OBLIGATIONS=true` and `FEATURE_SHOW_PRNS=true`. The browser
-load test gives **each user its own organisation**: it asks the stub for one
+accounts and every load-test allocation. The browser load test gives **each user its own organisation**: it asks the stub for one
 allocation per user (as the CSoC load test does), the user signs in as the
 seeded login and sends that allocation's `X-EPR-Load-Test-Session` header, and
 accepts and rejects only that organisation's notes. Users of one scheme
